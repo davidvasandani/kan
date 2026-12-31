@@ -8,11 +8,18 @@ import { createContext, use, useEffect, useState } from "react";
 
 import { configureClient } from "@kan/api-client/config";
 
+import type { discoverAccess } from "./cloudflare-access";
+import {
+  accessSession,
+  authorizeAccess,
+  restoreAccess,
+} from "./cloudflare-access";
+
 const SERVER_KEY = "kan_server";
 const COOKIE_PREFIX_KEY = "kan_cookie_prefix";
 
-// Self-hosters pick their own server from the sign-in screen. Override for
-// development with EXPO_PUBLIC_KAN_SERVER, e.g. http://localhost:3000.
+// Self-hosters pick their own server from the sign-in screen. Builds can set
+// EXPO_PUBLIC_KAN_SERVER to supply the initial server.
 export const DEFAULT_SERVER =
   (process.env.EXPO_PUBLIC_KAN_SERVER as string | undefined) ??
   "https://kan.bn";
@@ -22,15 +29,31 @@ const STORAGE_PREFIX = "kan";
 
 export const queryClient = new QueryClient();
 
-const createClient = (server: string, cookiePrefix: string) =>
+const createClient = (
+  server: string,
+  cookiePrefix: string,
+  access: ReturnType<typeof accessSession>,
+  hasSavedAccess: boolean,
+) =>
   createAuthClient({
     baseURL: `${server}/api/auth`,
+    fetchOptions: {
+      customFetchImpl: access.fetch,
+      async onRequest({ headers }) {
+        const token = await access.token();
+        if (token) {
+          headers.set("authorization", `Bearer ${token}`);
+          headers.set("origin", new URL(server).origin);
+        }
+      },
+    },
     plugins: [
       expoClient({
         scheme: "kan",
         storagePrefix: STORAGE_PREFIX,
         cookiePrefix,
         storage: SecureStore,
+        disableCache: hasSavedAccess,
       }),
       emailOTPClient(),
     ],
@@ -39,29 +62,65 @@ const createClient = (server: string, cookiePrefix: string) =>
 export type AuthClient = ReturnType<typeof createClient>;
 
 // Configured before anything renders, so no query runs against the wrong server.
-const connect = (server: string, cookiePrefix: string) => {
-  const auth = createClient(server, cookiePrefix);
+const connect = async (server: string, cookiePrefix: string) => {
+  const saved = await restoreAccess(server);
+  const access = accessSession(saved);
+  const auth = createClient(server, cookiePrefix, access, !!saved);
+  let signingOut: Promise<void> | undefined;
+
+  const signOut = () => {
+    signingOut ??= (async () => {
+      await auth.signOut().catch(() => undefined);
+      await access.save(null);
+      await SecureStore.deleteItemAsync(`${STORAGE_PREFIX}_cookie`);
+      await SecureStore.deleteItemAsync(`${STORAGE_PREFIX}_session_data`);
+      queryClient.clear();
+      auth.$store.notify("$sessionSignal");
+    })().finally(() => {
+      signingOut = undefined;
+    });
+    return signingOut;
+  };
+
   configureClient({
     baseUrl: `${server}/api/v1`,
-    getHeaders: async () => ({ cookie: await auth.getCookie() }),
-    onUnauthorized: () => void signOut(auth),
+    fetch: access.fetch,
+    getHeaders: async (): Promise<Record<string, string>> => {
+      const token = await access.token();
+      const cookie = await auth.getCookie();
+      return token ? { cookie, authorization: `Bearer ${token}` } : { cookie };
+    },
+    onUnauthorized: () => void signOut(),
   });
-  return auth;
+
+  const signInWithAccess = async (
+    discovery: Awaited<ReturnType<typeof discoverAccess>>,
+  ) => {
+    const grant = await authorizeAccess(server, discovery);
+    if (!grant) return;
+    await access.save(grant);
+    try {
+      const result = await auth.$fetch("/cloudflare-access", {
+        method: "POST",
+        headers: { "x-kan-native-access": "1" },
+      });
+      if (result.error?.status === 409)
+        throw new Error(
+          "Ask the Kan administrator to link your existing account",
+        );
+      if (result.error)
+        throw new Error("Kan could not establish an Access session");
+      auth.$store.notify("$sessionSignal");
+    } catch (error) {
+      await access.save(null);
+      throw error;
+    }
+  };
+
+  return { server, auth, signInWithAccess, signOut };
 };
 
-// The server may be unreachable, so the stored session is cleared regardless;
-// otherwise it would be sent to whichever server comes next.
-export const signOut = async (auth: AuthClient) => {
-  await auth.signOut().catch(() => undefined);
-  await SecureStore.deleteItemAsync(`${STORAGE_PREFIX}_cookie`);
-  await SecureStore.deleteItemAsync(`${STORAGE_PREFIX}_session_data`);
-  queryClient.clear();
-  auth.$store.notify("$sessionSignal");
-};
-
-interface Session {
-  server: string;
-  auth: AuthClient;
+interface Session extends Awaited<ReturnType<typeof connect>> {
   // null goes back to the default server
   setServer: (server: string | null, cookiePrefix?: string) => Promise<void>;
 }
@@ -71,26 +130,23 @@ const SessionContext = createContext<Session | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   // undefined until the saved server has been read
   const [state, setState] = useState<
-    { server: string; auth: AuthClient } | undefined
+    Awaited<ReturnType<typeof connect>> | undefined
   >();
 
   useEffect(() => {
     void Promise.all([
       SecureStore.getItemAsync(SERVER_KEY),
       SecureStore.getItemAsync(COOKIE_PREFIX_KEY),
-    ]).then(([saved, prefix]) => {
+    ]).then(async ([saved, prefix]) => {
       const server = saved ?? DEFAULT_SERVER;
-      setState({
-        server,
-        auth: connect(server, prefix ?? DEFAULT_COOKIE_PREFIX),
-      });
+      setState(await connect(server, prefix ?? DEFAULT_COOKIE_PREFIX));
     });
   }, []);
 
   if (!state) return null;
 
   const setServer = async (next: string | null, cookiePrefix?: string) => {
-    await signOut(state.auth);
+    await state.signOut();
     const prefix = (next && cookiePrefix) || DEFAULT_COOKIE_PREFIX;
     if (next) {
       await SecureStore.setItemAsync(SERVER_KEY, next);
@@ -100,7 +156,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       await SecureStore.deleteItemAsync(COOKIE_PREFIX_KEY);
     }
     const server = next ?? DEFAULT_SERVER;
-    setState({ server, auth: connect(server, prefix) });
+    setState(await connect(server, prefix));
   };
 
   return (

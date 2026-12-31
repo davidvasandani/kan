@@ -8,6 +8,7 @@ interface ClientConfig {
   baseUrl?: string;
   getHeaders?: () => Promise<Record<string, string>>;
   onUnauthorized?: () => void;
+  fetch?: typeof fetch;
 }
 
 let config: ClientConfig = {};
@@ -27,7 +28,7 @@ export const customFetch = async <T>(
   options: RequestInit,
 ): Promise<T> => {
   const baseUrl = config.baseUrl ?? apiBaseUrl();
-  const response = await fetch(`${baseUrl}${url}`, {
+  const response = await (config.fetch ?? fetch)(`${baseUrl}${url}`, {
     ...options,
     headers: {
       ...options.headers,

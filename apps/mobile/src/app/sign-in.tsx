@@ -1,10 +1,12 @@
 import FontAwesome5 from "@expo/vector-icons/FontAwesome5";
 import { useQuery } from "@tanstack/react-query";
 import * as AppleAuthentication from "expo-apple-authentication";
+import Constants from "expo-constants";
 import { router } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Text, View } from "react-native";
 
+import { discoverAccess } from "~/lib/cloudflare-access";
 import { DEFAULT_SERVER, useSession } from "~/lib/session";
 import { Button, Divider, ErrorText, Input, useTheme } from "~/lib/ui";
 
@@ -27,7 +29,7 @@ const byOrder = (a: string, b: string) =>
 
 export default function SignInScreen() {
   const { colors, styles } = useTheme();
-  const { auth, server } = useSession();
+  const { auth, server, signInWithAccess } = useSession();
   const isDefault = server === DEFAULT_SERVER;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -39,9 +41,22 @@ export default function SignInScreen() {
   const methods = useQuery({
     queryKey: ["sign-in-methods", server],
     queryFn: async () => {
-      const response = await fetch(`${server}/api/auth/sign-in-methods`);
-      if (!response.ok) throw new Error("This server needs updating");
-      return (await response.json()) as SignInMethods;
+      const response = await fetch(`${server}/api/auth/sign-in-methods`, {
+        headers: { accept: "application/json" },
+      }).catch(() => null);
+      if (
+        response?.ok &&
+        response.headers.get("content-type")?.includes("application/json")
+      )
+        return { methods: (await response.json()) as SignInMethods };
+      if (Platform.OS === "ios") {
+        try {
+          return { access: await discoverAccess(server) };
+        } catch {
+          // Ordinary Kan servers do not publish Cloudflare OAuth metadata.
+        }
+      }
+      throw new Error("Couldn't load this server's sign-in options");
     },
   });
 
@@ -51,7 +66,10 @@ export default function SignInScreen() {
   const nativeApple = useQuery({
     queryKey: ["native-apple"],
     queryFn: () => AppleAuthentication.isAvailableAsync(),
-    enabled: Platform.OS === "ios" && isDefault,
+    enabled:
+      Platform.OS === "ios" &&
+      server === "https://kan.bn" &&
+      Constants.expoConfig?.ios?.bundleIdentifier === "bn.kan.app",
   });
 
   const run = async (
@@ -146,8 +164,9 @@ export default function SignInScreen() {
       "That code didn't work",
     );
 
-  const social = [...(methods.data?.social ?? [])].sort(byOrder);
-  const hasEmail = methods.data?.credentials || methods.data?.emailCode;
+  const social = [...(methods.data?.methods?.social ?? [])].sort(byOrder);
+  const hasEmail =
+    methods.data?.methods?.credentials || methods.data?.methods?.emailCode;
 
   const icon = (provider: string) => (
     <FontAwesome5
@@ -201,6 +220,35 @@ export default function SignInScreen() {
           </View>
         ) : (
           <>
+            {methods.data?.access && (
+              <Button
+                title="Sign in with Cloudflare Access"
+                onPress={() => {
+                  const access = methods.data.access;
+                  if (!access) return;
+                  void run(
+                    "cloudflare-access",
+                    async () => {
+                      try {
+                        await signInWithAccess(access);
+                        return { error: null };
+                      } catch (error) {
+                        // Only display our specific account-linking message.
+                        const message =
+                          error instanceof Error &&
+                          error.message ===
+                            "Ask the Kan administrator to link your existing account"
+                            ? error.message
+                            : "Couldn't sign in with Cloudflare Access";
+                        return { error: { message } };
+                      }
+                    },
+                    "Couldn't sign in with Cloudflare Access",
+                  );
+                }}
+                loading={loading === "cloudflare-access"}
+              />
+            )}
             {social.length > 0 && (
               <View style={styles.stack}>
                 {social.map((provider) => (
@@ -230,12 +278,12 @@ export default function SignInScreen() {
                     autoComplete="email"
                     textContentType="emailAddress"
                     onSubmitEditing={() =>
-                      void (methods.data?.credentials
+                      void (methods.data?.methods?.credentials
                         ? signInWithPassword()
                         : sendCode())
                     }
                   />
-                  {methods.data?.credentials && (
+                  {methods.data?.methods?.credentials && (
                     <Input
                       value={password}
                       onChangeText={setPassword}
@@ -248,7 +296,7 @@ export default function SignInScreen() {
                   )}
                   <ErrorText>{error}</ErrorText>
                   <View style={{ marginTop: 8, gap: 8 }}>
-                    {methods.data?.credentials && (
+                    {methods.data?.methods?.credentials && (
                       <Button
                         title="Continue with email"
                         variant="secondary"
@@ -256,15 +304,17 @@ export default function SignInScreen() {
                         loading={loading === "password"}
                       />
                     )}
-                    {methods.data?.emailCode && (
+                    {methods.data?.methods?.emailCode && (
                       <Button
                         title={
-                          methods.data.credentials
+                          methods.data.methods.credentials
                             ? "Email me a sign-in code instead"
                             : "Continue with email"
                         }
                         variant={
-                          methods.data.credentials ? "link" : "secondary"
+                          methods.data.methods.credentials
+                            ? "link"
+                            : "secondary"
                         }
                         onPress={() => void sendCode()}
                         loading={loading === "send-code"}
@@ -283,7 +333,9 @@ export default function SignInScreen() {
             isDefault ? "Self-hosting? Use a different server" : "Change server"
           }
           variant="link"
-          onPress={() => router.push("/server")}
+          onPress={() => {
+            if (!loading) router.push("/server");
+          }}
         />
       </View>
     </KeyboardAvoidingView>
