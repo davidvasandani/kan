@@ -12,12 +12,13 @@ The Kan app for iOS and Android, built with Expo. It talks to any Kan server (Ka
 
 ## Moving cards on iOS
 
-If you can edit cards, hold a card until it lifts. Drag it to the line where you
-want it to land, then release. Hold near the left or right edge to reveal other
+If you can edit cards, hold a card until it lifts. As you drag, nearby
+cards slide apart to show where it will land. Release to drop it into the gap.
+Hold near the left or right edge to reveal other
 lists, or near the top or bottom of a long list to scroll. You can still tap a
 card to open its details and change its list there.
 
-<img src="docs/card-drag.png" width="402" alt="A lifted card and insertion line on the iOS board" />
+<img src="docs/card-drag.png" width="402" alt="A lifted card and the space between its new neighbours on the iOS board" />
 
 ## How it connects
 

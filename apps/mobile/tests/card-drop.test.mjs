@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  CARD_GAP,
+  columnLayout,
   edgeSpeed,
   insertionAt,
   placeCard,
   rollbackDrop,
+  rowOffset,
   scrollOffset,
 } from "../src/lib/card-drop.ts";
 
@@ -13,6 +16,7 @@ const lists = [["a", "b", "c"], ["d"], []].map((ids, i) => ({
   publicId: String(i),
   cards: ids.map((publicId, index) => ({ publicId, index })),
 }));
+const noGap = columnLayout("1", null, null);
 const order = (board) => board.map((l) => l.cards.map((c) => c.publicId));
 const move = (cardId, listPublicId, index) =>
   placeCard(lists, cardId, { listPublicId, index });
@@ -55,20 +59,30 @@ test("variable row midpoints account for the lifted slot and recycled rows", () 
   ];
   const viewport = { top: 10, bottom: 190 };
   assert.equal(
-    insertionAt(185, { top: 10, bottom: 140 }, 3, -1, (i) => rows[i]).index,
+    insertionAt(185, { top: 10, bottom: 140 }, 3, noGap, (i) => rows[i]),
     2,
   );
-  const at = (y) => insertionAt(y, viewport, 3, 1, (i) => rows[i]).index;
+  const at = (y) =>
+    insertionAt(
+      y,
+      viewport,
+      3,
+      { source: 1, slot: 1, stride: 100 },
+      (i) => rows[i],
+    );
   assert.deepEqual([11, 27, 50, 130, 150, 180].map(at), [0, 1, 1, 1, 1, 2]);
   assert.equal(
-    insertionAt(50, viewport, 100, -1, (i) => rows[i - 60]).index,
+    insertionAt(50, viewport, 100, noGap, (i) => rows[i - 60]),
     61,
   );
   assert.equal(
-    insertionAt(50, viewport, 4, -1, () => undefined),
+    insertionAt(50, viewport, 4, noGap, () => undefined),
     undefined,
   );
-  assert.equal(insertionAt(50, viewport, 0, -1, () => undefined).index, 0);
+  assert.equal(
+    insertionAt(50, viewport, 0, noGap, () => undefined),
+    0,
+  );
 });
 
 test("edge speed is bounded and slows toward the interior", () => {
@@ -93,10 +107,13 @@ test("a hole between mounted batches is not a drop target", () => {
     56: { top: 450, bottom: 490 },
   };
   assert.equal(
-    insertionAt(260, viewport, 80, -1, (i) => rows[i]),
+    insertionAt(260, viewport, 80, noGap, (i) => rows[i]),
     undefined,
   );
-  assert.equal(insertionAt(456, viewport, 80, -1, (i) => rows[i]).index, 56);
+  assert.equal(
+    insertionAt(456, viewport, 80, noGap, (i) => rows[i]),
+    56,
+  );
 });
 
 test("failed drops revert only placement and preserve newer edits", () => {
@@ -109,4 +126,78 @@ test("failed drops revert only placement and preserve newer edits", () => {
   assert.equal(rollbackDrop(newer.lists, pending), newer.lists);
   const reorder = move("b", "0", 0);
   assert.deepEqual(rollbackDrop(reorder.lists, reorder), lists);
+});
+
+function boundsFor(cards) {
+  const heights = { a: 40, b: 83, c: 31, d: 54 };
+  let y = 10;
+  return cards.map(({ publicId }) => {
+    const top = y;
+    const bottom = top + heights[publicId];
+    y = bottom + CARD_GAP;
+    return { top, bottom };
+  });
+}
+
+function checkPreview(id, destination) {
+  const source = lists[0];
+  const index = source.cards.findIndex((card) => card.publicId === id);
+  const row = boundsFor(source.cards)[index];
+  const lift = {
+    origin: { listPublicId: source.publicId, index },
+    height: row.bottom - row.top,
+  };
+  const placed = placeCard(lists, id, destination)?.lists ?? lists;
+  for (const [column, list] of lists.entries()) {
+    const layout = columnLayout(list.publicId, lift, destination);
+    const rows = boundsFor(list.cards);
+    const expected = boundsFor(placed[column].cards);
+    for (const [i, card] of placed[column].cards.entries()) {
+      if (card.publicId === id) {
+        for (const y of [expected[i].top, expected[i].bottom]) {
+          const hit = insertionAt(
+            y,
+            { top: 0, bottom: 500 },
+            rows.length,
+            layout,
+            (j) => rows[j],
+          );
+          assert.equal(hit, destination.index);
+        }
+      } else {
+        const j = list.cards.findIndex((c) => c.publicId === card.publicId);
+        assert.equal(rows[j].top + rowOffset(j, layout), expected[i].top);
+      }
+    }
+  }
+}
+
+test("every preview matches the saved order and accepts both edges of the gap", () => {
+  for (const card of lists[0].cards) {
+    for (const target of lists) {
+      const count = target.cards.length - Number(target === lists[0]);
+      for (let index = 0; index <= count; index++) {
+        checkPreview(card.publicId, { listPublicId: target.publicId, index });
+      }
+    }
+  }
+});
+
+test("drag last to first, hold still, then reverse through the projected rows", () => {
+  const rows = [0, 48, 96].map((top) => ({ top, bottom: top + 40 }));
+  let slot = 2;
+  const drag = (y) => {
+    slot = insertionAt(
+      y,
+      { top: 0, bottom: 136 },
+      3,
+      { source: 2, slot, stride: 48 },
+      (i) => rows[i],
+    );
+    return slot;
+  };
+  assert.deepEqual(
+    [110, 60, 15, 15, 38, 75, 125].map(drag),
+    [2, 1, 0, 0, 0, 1, 2],
+  );
 });
