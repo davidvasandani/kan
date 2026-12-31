@@ -20,6 +20,11 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import {
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type {
@@ -46,6 +51,7 @@ import {
   usePullToRefresh,
   useTheme,
 } from "~/lib/ui";
+import { useCardDrag } from "~/lib/use-card-drag";
 import { useCurrentWorkspace } from "~/lib/workspace";
 
 type Board = BoardDetailDtoOutput;
@@ -56,6 +62,9 @@ type Card = List["cards"][number];
 const COLUMN_WIDTH = 288;
 const GAP = 20;
 const EDGE = 10;
+// The native stack extends content under its opaque header starting in iOS 26.
+const UNDER_HEADER =
+  Platform.OS === "ios" && Number.parseInt(Platform.Version, 10) >= 26;
 
 export default function BoardScreen() {
   const { boardPublicId, name } = useLocalSearchParams<{
@@ -66,9 +75,10 @@ export default function BoardScreen() {
   const { server } = useSession();
   // A horizontal list doesn't bound its children's height, so cap each list
   // to the visible area or its later cards are unreachable.
+  const headerHeight = useHeaderHeight();
   const columnHeight =
     useWindowDimensions().height -
-    useHeaderHeight() -
+    headerHeight -
     useSafeAreaInsets().bottom -
     EDGE * 2;
   const { data, error, isPending, refetch } = useGetBoard(boardPublicId, {
@@ -83,7 +93,13 @@ export default function BoardScreen() {
   const pull = usePullToRefresh(refetch);
   const lists = useListEdits(boardPublicId);
   const canAddList = permissions.includes("list:create");
-  const scroller = useRef<FlatList<List>>(null);
+  const drag = useCardDrag(
+    boardPublicId,
+    board?.lists,
+    permissions.includes("card:edit"),
+    COLUMN_WIDTH + GAP,
+  );
+  const { scroller, lift } = drag;
   const canEditBoard = permissions.includes("board:edit");
   const workspaceSlug = useCurrentWorkspace().workspaces.find(
     (w) => w.publicId === workspacePublicId,
@@ -101,6 +117,64 @@ export default function BoardScreen() {
       pathname: "/boards/[boardPublicId]/settings",
       params: { boardPublicId },
     });
+
+  const content = (
+    <FlatList
+      ref={scroller}
+      horizontal
+      scrollEnabled={!lift}
+      // Horizontal scroll commands reset the automatic top inset on iOS.
+      contentInsetAdjustmentBehavior={
+        Platform.OS === "ios" ? "never" : "automatic"
+      }
+      style={styles.list}
+      contentContainerStyle={{
+        padding: EDGE,
+        paddingTop: EDGE + (UNDER_HEADER ? headerHeight : 0),
+        gap: GAP,
+        alignItems: "flex-start",
+      }}
+      showsHorizontalScrollIndicator={false}
+      snapToInterval={COLUMN_WIDTH + GAP}
+      decelerationRate="fast"
+      data={board?.lists ?? []}
+      keyExtractor={(list) => list.publicId}
+      ListEmptyComponent={
+        isPending || error || !canAddList ? (
+          <Text style={styles.empty}>
+            {error ? error.message : isPending ? "Loading…" : "No lists"}
+          </Text>
+        ) : undefined
+      }
+      ListFooterComponent={
+        board && canAddList ? (
+          <NewList
+            width={COLUMN_WIDTH}
+            // Keeps the field in view as each new list pushes it along.
+            onAdd={(name) =>
+              lists.add.mutate(name, {
+                onSettled: () =>
+                  requestAnimationFrame(() => scroller.current?.scrollToEnd()),
+              })
+            }
+          />
+        ) : undefined
+      }
+      renderItem={({ item: list }) =>
+        board ? (
+          <Column
+            list={list}
+            board={board}
+            height={columnHeight}
+            permissions={permissions}
+            edits={lists}
+            pull={pull}
+            drag={drag}
+          />
+        ) : null
+      }
+    />
+  );
 
   return (
     <>
@@ -159,57 +233,53 @@ export default function BoardScreen() {
           </Stack.Toolbar.Menu>
         </Stack.Toolbar>
       )}
-      <FlatList
-        ref={scroller}
-        horizontal
-        contentInsetAdjustmentBehavior="automatic"
-        style={styles.list}
-        contentContainerStyle={{
-          padding: EDGE,
-          gap: GAP,
-          alignItems: "flex-start",
-        }}
-        showsHorizontalScrollIndicator={false}
-        snapToInterval={COLUMN_WIDTH + GAP}
-        decelerationRate="fast"
-        data={board?.lists ?? []}
-        keyExtractor={(list) => list.publicId}
-        ListEmptyComponent={
-          isPending || error || !canAddList ? (
-            <Text style={styles.empty}>
-              {error ? error.message : isPending ? "Loading…" : "No lists"}
-            </Text>
-          ) : undefined
-        }
-        ListFooterComponent={
-          board && canAddList ? (
-            <NewList
-              width={COLUMN_WIDTH}
-              // Keeps the field in view as each new list pushes it along.
-              onAdd={(name) =>
-                lists.add.mutate(name, {
-                  onSettled: () =>
-                    requestAnimationFrame(() =>
-                      scroller.current?.scrollToEnd(),
-                    ),
-                })
-              }
-            />
-          ) : undefined
-        }
-        renderItem={({ item: list }) =>
-          board ? (
-            <Column
-              list={list}
-              board={board}
-              height={columnHeight}
-              permissions={permissions}
-              edits={lists}
-              pull={pull}
-            />
-          ) : null
-        }
-      />
+      {Platform.OS === "ios" ? (
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <GestureDetector gesture={drag.gesture}>
+            <View style={{ flex: 1 }}>
+              {content}
+              {lift && board && (
+                <View
+                  pointerEvents="none"
+                  accessibilityElementsHidden
+                  style={{ position: "absolute", inset: 0 }}
+                >
+                  <Animated.View
+                    style={[
+                      {
+                        position: "absolute",
+                        height: 3,
+                        borderRadius: 2,
+                        backgroundColor: colors.text,
+                      },
+                      drag.cueStyle,
+                    ]}
+                  />
+                  <Animated.View
+                    style={[
+                      {
+                        position: "absolute",
+                        left: lift.left,
+                        top: lift.top,
+                        width: lift.width,
+                        shadowColor: "#000",
+                        shadowOpacity: 0.25,
+                        shadowRadius: 10,
+                        shadowOffset: { width: 0, height: 6 },
+                      },
+                      drag.previewStyle,
+                    ]}
+                  >
+                    <CardItem card={lift.card} board={board} />
+                  </Animated.View>
+                </View>
+              )}
+            </View>
+          </GestureDetector>
+        </GestureHandlerRootView>
+      ) : (
+        content
+      )}
     </>
   );
 }
@@ -263,6 +333,7 @@ function Column({
   permissions,
   edits,
   pull,
+  drag,
 }: {
   list: List;
   board: Board;
@@ -270,12 +341,14 @@ function Column({
   permissions: string[];
   edits: ReturnType<typeof useListEdits>;
   pull: ReturnType<typeof usePullToRefresh>;
+  drag: ReturnType<typeof useCardDrag>;
 }) {
   const { colors, styles } = useTheme();
   const title = useRef<ComponentRef<typeof TextInput>>(null);
   const canCreate = permissions.includes("card:create");
   const canEdit = permissions.includes("list:edit");
-  const canDelete = permissions.includes("list:delete");
+  // A list that looks empty during a move can still contain the card on the server.
+  const canDelete = permissions.includes("list:delete") && !drag.saving;
   const addCard = () =>
     router.push({
       pathname: "/boards/[boardPublicId]/new-card",
@@ -348,7 +421,10 @@ function Column({
   );
 
   return (
-    <View style={[styles.column, { width: COLUMN_WIDTH, maxHeight: height }]}>
+    <View
+      ref={(node) => drag.registerContainer(list.publicId, node)}
+      style={[styles.column, { width: COLUMN_WIDTH, maxHeight: height }]}
+    >
       <View style={styles.columnHeader}>
         {canEdit ? (
           <InlineInput
@@ -386,11 +462,29 @@ function Column({
       </View>
       <FlatList
         style={{ flexGrow: 0, flexShrink: 1 }}
+        ref={(node) => drag.registerList(list.publicId, node)}
+        scrollEnabled={!drag.lift}
         data={list.cards}
+        ListEmptyComponent={
+          drag.lift ? (
+            <View
+              style={{
+                height: 48,
+                marginRight: 4,
+                borderRadius: 8,
+                borderWidth: 1,
+                borderStyle: "dashed",
+                borderColor: colors.muted,
+              }}
+            />
+          ) : undefined
+        }
         keyExtractor={(card) => card.publicId}
         contentContainerStyle={{ gap: 8, paddingBottom: 4 }}
         refreshControl={<RefreshControl {...pull} />}
-        renderItem={({ item }) => <CardItem card={item} board={board} />}
+        renderItem={({ item }) => (
+          <CardItem card={item} board={board} drag={drag} />
+        )}
       />
       {canCreate && (
         <Pressable
@@ -443,7 +537,15 @@ function NewList({
 }
 
 // Mirrors apps/web/src/views/board/components/Card.tsx.
-function CardItem({ card, board }: { card: Card; board: Board }) {
+function CardItem({
+  card,
+  board,
+  drag,
+}: {
+  card: Card;
+  board: Board;
+  drag?: ReturnType<typeof useCardDrag>;
+}) {
   const { colors, styles } = useTheme();
   const labels = board.labels.filter((l) =>
     card.labelPublicIds.includes(l.publicId),
@@ -471,14 +573,18 @@ function CardItem({ card, board }: { card: Card; board: Board }) {
       accessibilityRole="button"
       style={({ pressed }) => [
         styles.card,
+        !drag && { marginRight: 0 },
+        drag?.lift?.card.publicId === card.publicId && { opacity: 0.15 },
         pressed && { backgroundColor: colors.cardPressed },
       ]}
-      onPress={() =>
+      ref={(node) => drag?.registerCard(card.publicId, node)}
+      onPress={() => {
+        if (drag?.wasDrag(card.publicId)) return;
         router.push({
           pathname: "/cards/[cardPublicId]",
           params: { cardPublicId: card.publicId },
-        })
-      }
+        });
+      }}
     >
       {prefix && card.cardNumber != null && (
         <Text style={styles.ticket}>{`${prefix}-${card.cardNumber}`}</Text>
