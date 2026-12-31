@@ -26,6 +26,7 @@ import {
   updateChecklist,
   updateChecklistItem,
 } from "@kan/api-client/hooks";
+import { normalizeDescription } from "@kan/shared/sanitize";
 
 type Card = CardDetailDtoOutput;
 type Checklist = Card["checklists"][number];
@@ -131,9 +132,23 @@ function useCardMutation<V>(
 }
 
 export function useCardEdits(cardPublicId: string) {
+  const client = useQueryClient();
   const update = useCardMutation(
     cardPublicId,
-    (data: UpdateCardDto) => updateCard(cardPublicId, data),
+    async (data: UpdateCardDto) => {
+      const result = await updateCard(cardPublicId, data);
+      // The description editor stays open and compares against the cache
+      // for conflicts. Only publish its draft after the server accepts it,
+      // even when the subsequent refetch cannot reach the server.
+      if (data.description !== undefined) {
+        const description = normalizeDescription(data.description);
+        client.setQueryData<Cached>(
+          getGetCardQueryKey(cardPublicId),
+          (old) => old && { ...old, data: { ...old.data, description } },
+        );
+      }
+      return result;
+    },
     (card, data) => {
       const list = card.list.board.lists.find(
         (l) => l.publicId === data.listPublicId,
@@ -141,7 +156,6 @@ export function useCardEdits(cardPublicId: string) {
       return {
         ...card,
         title: data.title ?? card.title,
-        description: data.description ?? card.description,
         list: list ? { ...card.list, ...list } : card.list,
         dueDate: data.dueDate !== undefined ? data.dueDate : card.dueDate,
       };

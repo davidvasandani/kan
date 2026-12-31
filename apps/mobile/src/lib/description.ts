@@ -4,12 +4,38 @@ import MarkdownIt from "markdown-it";
 import { normalizeDescription } from "@kan/shared/sanitize";
 
 // Render for display only. The draft and the update payload stay in source form.
-const markdown = new MarkdownIt({ html: false, breaks: true, linkify: true });
+const markdown = new MarkdownIt({
+  html: true,
+  breaks: true,
+  linkify: true,
+}).disable("html_block");
+// Mixed API descriptions can contain HTML links alongside Markdown lists.
+// Reconstruct just the inline tags native Text supports, dropping attributes
+// except for a validated link. Everything else stays literal text.
+markdown.renderer.rules.html_inline = (tokens, index) => {
+  const raw = tokens[index]?.content ?? "";
+  const tag = /^<(\/?)(a|strong|b|em|i|s|del|code|br)(?=[\s/>])/i.exec(raw);
+  if (!tag) return markdown.utils.escapeHtml(raw);
+  if (!tag[1] && tag[2]?.toLowerCase() === "a") {
+    const node = parseDocument(raw).children[0];
+    const href = node?.type === ElementType.Tag ? node.attribs.href : undefined;
+    return linkUrl(href)
+      ? `<a href="${markdown.utils.escapeHtml(href)}">`
+      : "<a>";
+  }
+  return `<${tag[1]}${tag[2]}>`;
+};
 // Native Text preserves the newline markdown-it normally emits after a break.
 markdown.renderer.rules.softbreak = markdown.renderer.rules.hardbreak = () =>
   "<br>";
 
-export const renderMarkdown = (source: string) => markdown.render(source);
+export function renderMarkdown(source: string) {
+  const html = markdown.render(source);
+  // A plain-text API note made up of lines like "[Status]: Done" parses
+  // entirely as link reference definitions, leaving no visible content.
+  if (html.trim() || !source.trim()) return html;
+  return `<p>${markdown.utils.escapeHtml(source).replace(/\r?\n/g, "<br>")}</p>`;
+}
 
 export const webUrl = (url?: string): url is string =>
   !!url && /^https?:\/\/[^\s/]+/i.test(url);
@@ -17,37 +43,53 @@ export const webUrl = (url?: string): url is string =>
 export const linkUrl = (url?: string): url is string =>
   !!url && (/^(mailto|tel):\S+$/i.test(url) || webUrl(url));
 
-// Inspect HTML tokens only to identify mixed content. Code samples and
-// fenced blocks containing these tags must stay in the Markdown editor.
-const scanner = new MarkdownIt({ html: true });
+type Node = ReturnType<typeof parseDocument>["children"][number];
+
+// A linked image opens its enclosing destination. Keep the image URL for
+// display and use the same destination when the image fails to load.
+export function imagePreview(node: Node) {
+  if (node.type !== ElementType.Tag) return;
+  const linked = node.name === "a" && node.children.length === 1;
+  const image = linked ? node.children[0] : node;
+  if (image?.type !== ElementType.Tag || image.name !== "img") return;
+  const { src, alt } = image.attribs;
+  if (!webUrl(src)) return;
+  const href = node.attribs.href;
+  return {
+    src,
+    alt: alt || "Image",
+    url: linked && linkUrl(href) ? href : src,
+  };
+}
+
 const protectedTag =
   /<(?:pre|hr|img|iframe|video|audio|object|embed|svg)\b|<[^>]+(?:data-youtube|data-type\s*=\s*["']?mention)/i;
 
-function hasProtectedMarkup(source: string) {
-  if (!protectedTag.test(source)) return false;
-  return scanner
-    .parse(source, {})
-    .some(
-      (token) =>
-        (token.type === "html_block" && protectedTag.test(token.content)) ||
-        token.children?.some(
-          (child) =>
-            child.type === "html_inline" && protectedTag.test(child.content),
-        ),
-    );
-}
-
-// Web serializes whole blocks of HTML. A Markdown autolink like <https://…>
-// or a code sample in the middle of a description isn't an HTML document.
 export function descriptionFormat(source: string) {
   if (!source.trim()) return "html";
-  // A tab or four leading spaces introduce a Markdown code block.
-  if (/^(?:[ \t]*\r?\n)*(?: {4}| {0,3}\t)/.test(source)) return "markdown";
-  if (hasProtectedMarkup(source)) return "protected";
-  if (!/^\s*<[a-z][\w-]*(?:\s|\/?>)/i.test(source)) return "markdown";
-  // Also accept a standalone HTML fragment (e.g. an API-provided link),
-  // but keep Markdown outside the tags in the source editor.
+  if (!/<[a-z][\w-]*(?:\s|\/?>)/i.test(source)) return "markdown";
+
+  // Check actual HTML tokens, excluding literal examples in code. An
+  // autolink would otherwise look like an unclosed element to htmlparser2.
+  const tokens = markdown.parse(source, {});
+  const inline = tokens.flatMap((token) => token.children ?? []);
+  if (
+    inline.some(
+      (token) =>
+        token.type === "html_inline" && protectedTag.test(token.content),
+    )
+  )
+    return "protected";
+  if (
+    tokens.some(
+      (token) => token.type === "fence" || token.type === "code_block",
+    ) ||
+    inline.some((token) => token.markup === "autolink")
+  )
+    return "markdown";
+
   const { children } = parseDocument(source);
+  // Keep mixed prose in source mode so line breaks survive saving.
   if (
     children.some((node) => node.type === ElementType.Text && node.data.trim())
   )

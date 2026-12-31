@@ -7,6 +7,7 @@ import { Image, Linking, Pressable, Text, View } from "react-native";
 
 import {
   descriptionFormat,
+  imagePreview,
   linkUrl,
   renderMarkdown,
   webUrl,
@@ -62,14 +63,22 @@ export function DescriptionBody({ source }: { source: string }) {
   return <RichText html={html} showImages />;
 }
 
-function DescriptionImage({ src, alt }: { src: string; alt: string }) {
+function DescriptionImage({
+  src,
+  alt,
+  url,
+}: {
+  src: string;
+  alt: string;
+  url: string;
+}) {
   const { styles, colors } = useTheme();
   const [failed, setFailed] = useState(false);
   return (
     <Pressable
       accessibilityRole="link"
       accessibilityLabel={alt}
-      onPress={() => openUrl(src)}
+      onPress={() => openUrl(url)}
     >
       {failed ? (
         <Text style={styles.richLink}>{alt}</Text>
@@ -211,6 +220,17 @@ function render(nodes: Node[], styles: Styles, showImages: boolean) {
       run = [];
     };
     children.forEach((node) => {
+      const preview = showImages && imagePreview(node);
+      if (preview) {
+        flush();
+        out.push(
+          <DescriptionImage
+            key={key + "." + out.length + preview.src}
+            {...preview}
+          />,
+        );
+        return;
+      }
       if (!isBlock(node)) {
         run.push(node);
         return;
@@ -231,27 +251,18 @@ function render(nodes: Node[], styles: Styles, showImages: boolean) {
     format: Format,
   ): ReactNode => {
     switch (node.name) {
-      case "p": {
-        const first = node.children[0];
-        if (
-          showImages &&
-          node.children.length === 1 &&
-          first &&
-          isElement(first) &&
-          first.name === "img"
-        ) {
-          const { src, alt } = first.attribs;
-          if (webUrl(src))
-            return (
-              <DescriptionImage key={k + src} src={src} alt={alt || "Image"} />
-            );
-        }
+      case "p":
+        if (!showImages || !node.children.some(imagePreview))
+          return (
+            <Text key={k} style={textStyle}>
+              {inline(node.children, k, format)}
+            </Text>
+          );
         return (
-          <Text key={k} style={textStyle}>
-            {inline(node.children, k, format)}
-          </Text>
+          <View key={k} style={styles.richBlocks}>
+            {blocks(node.children, k, textStyle, format)}
+          </View>
         );
-      }
       case "h1":
       case "h2":
       case "h3":

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { parseDocument } from "htmlparser2";
 
 import {
   descriptionFormat,
   formatSelection,
   hasDescription,
+  imagePreview,
   linkUrl,
   renderMarkdown,
   webUrl,
@@ -68,6 +70,9 @@ test("editor choice avoids flattening web content and Markdown", () => {
     assert.equal(descriptionFormat(source), "html");
   for (const source of [
     "Plain text",
+    'Read <a href="https://example.org">the guide</a>',
+    'Read <a href="https://example.org">Guide</a>\nNext step',
+    "First<br>Second",
     "Use <code> here",
     "<strong>Note</strong> **important**",
     "<https://example.org>",
@@ -144,4 +149,67 @@ test("block formatting stops at the trailing selected newline", () => {
     assert.equal(text, prefix + "one\ntwo");
     assert.equal(text.slice(start, end), "one\n");
   }
+});
+
+test("mixed paragraphs preserve image previews and linked image targets", () => {
+  const src = "https://example.org/diagram.png";
+  const href = "https://example.org/report";
+  const source =
+    "Preview:\n![Diagram](" +
+    src +
+    ") and [![Report](" +
+    src +
+    ")](" +
+    href +
+    ")";
+  const paragraph = parseDocument(renderMarkdown(source)).children[0];
+  assert.deepEqual(paragraph.children.map(imagePreview).filter(Boolean), [
+    { src, url: src, alt: "Diagram" },
+    { src, url: href, alt: "Report" },
+  ]);
+});
+
+test("mixed HTML and Markdown preserve links, line breaks and lists without unsafe attributes", () => {
+  const source =
+    'Read <a href="https://example.org/guide" onclick="bad()">Guide</a>\n1. Open **settings**';
+  assert.equal(descriptionFormat(source), "markdown");
+  const html = renderMarkdown(source);
+  assert.ok(html.includes('<a href="https://example.org/guide">Guide</a>'));
+  assert.ok(html.includes("<ol>"));
+  assert.ok(html.includes("<strong>settings</strong>"));
+  assert.ok(renderMarkdown("First<br>Second").includes("First<br>Second"));
+  assert.doesNotMatch(html, /onclick/);
+  assert.doesNotMatch(
+    renderMarkdown('<a href="javascript:bad()">unsafe</a>'),
+    /href=/,
+  );
+});
+
+test("autolinks before inline HTML or fenced examples stay editable", () => {
+  for (const rest of [
+    'Read <a href="https://example.org">Guide</a>\n1. Open settings',
+    "```html\n<p>example</p>\n```",
+  ]) {
+    const source = "<https://example.org/start>\n\n" + rest;
+    assert.equal(descriptionFormat(source), "markdown");
+    assert.ok(
+      renderMarkdown(source).includes('<a href="https://example.org/start">'),
+    );
+  }
+});
+
+test("plain text resembling link definitions remains visible", () => {
+  assert.equal(
+    renderMarkdown("[Status]: Done\n[Owner]: Alex"),
+    "<p>[Status]: Done<br>[Owner]: Alex</p>",
+  );
+  assert.equal(
+    renderMarkdown("[URL]: <https://example.org>"),
+    "<p>[URL]: &lt;https://example.org&gt;</p>",
+  );
+  assert.ok(
+    renderMarkdown("[link][url]\n\n[url]: https://example.org").includes(
+      '<a href="https://example.org">link</a>',
+    ),
+  );
 });
