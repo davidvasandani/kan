@@ -21,17 +21,15 @@ The Kan app for iOS and Android, built with Expo. It talks to any Kan server (Ka
 
 ## Internal iOS builds
 
-The build host sets `EXPO_PUBLIC_KAN_SERVER=https://kan.vasandani.dev` and
-`KAN_IOS_INTERNAL_BUILD_NUMBER` before Expo prebuild and Xcode archive. The
-second setting selects the registered `dev.vasandani.kan` iOS bundle and
-registers `dev.vasandani.kan:/oauth/callback` for Cloudflare Managed OAuth.
-The runtime server picker remains available. A dedicated bundle uses browser
-sign-in for Apple on servers that offer it.
+Set `KAN_IOS_INTERNAL_BUILD_NUMBER` before Expo prebuild and Xcode archive.
+This selects the `dev.vasandani.kan` bundle, which connects directly to
+`https://kan.vasandani.dev`. Open Kan and choose **Sign in with Cloudflare
+Access**.
 
-A server behind Cloudflare Access must enable Managed OAuth, permit the exact
-callback above, and accept a verified human identity at
-`POST /api/auth/cloudflare-access`. The app discovers OAuth after the normal
-sign-in options are unavailable. Apple's browser session returns an
+Cloudflare Managed OAuth allows `dev.vasandani.kan:/oauth/callback`.
+The app discovers the authorization server when you sign in. Kan establishes a
+session for the verified identity at `POST /api/auth/cloudflare-access`.
+Apple's browser session returns an
 authorization code protected by PKCE and state. The app keeps the resulting
 Access grant and Better Auth cookie in SecureStore and presents both to the
 Kan API. Access checks the existing allowlist during authorization and token

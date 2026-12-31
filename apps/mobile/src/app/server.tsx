@@ -2,7 +2,6 @@ import { router, Stack } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView, Text, View } from "react-native";
 
-import { discoverAccess, supportsAccess } from "~/lib/cloudflare-access";
 import { DEFAULT_SERVER, useSession } from "~/lib/session";
 import { Button, CloseButton, ErrorText, Input, useTheme } from "~/lib/ui";
 
@@ -28,19 +27,15 @@ export default function ServerScreen() {
       // Only Kan servers answer this, so it also catches typos and other sites.
       const response = await fetch(`${next}/api/auth/sign-in-methods`);
       if (
-        response.ok &&
-        response.headers.get("content-type")?.includes("application/json")
+        !response.ok ||
+        !response.headers.get("content-type")?.includes("application/json")
       ) {
-        const { cookiePrefix } = (await response.json()) as {
-          cookiePrefix?: string;
-        };
-        await setServer(next, cookiePrefix);
-      } else if (supportsAccess()) {
-        await discoverAccess(next);
-        await setServer(next);
-      } else {
         throw new Error(`Status ${response.status}`);
       }
+      const { cookiePrefix } = (await response.json()) as {
+        cookiePrefix?: string;
+      };
+      await setServer(next, cookiePrefix);
       router.back();
     } catch {
       setError(

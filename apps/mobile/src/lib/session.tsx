@@ -3,29 +3,44 @@ import { expoClient } from "@better-auth/expo/client";
 import { QueryClient } from "@tanstack/react-query";
 import { emailOTPClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
+import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import { createContext, use, useEffect, useState } from "react";
+import { Platform } from "react-native";
 
 import { configureClient } from "@kan/api-client/config";
 
-import type { discoverAccess } from "./cloudflare-access";
 import {
   accessSession,
   authorizeAccess,
+  clearAccess,
+  discoverAccess,
   restoreAccess,
 } from "./cloudflare-access";
 
 const SERVER_KEY = "kan_server";
 const COOKIE_PREFIX_KEY = "kan_cookie_prefix";
 
-// Self-hosters pick their own server from the sign-in screen. Builds can set
-// EXPO_PUBLIC_KAN_SERVER to supply the initial server.
+// The dedicated TestFlight bundle connects to a single Kan deployment.
+export const FIXED_SERVER =
+  Platform.OS === "ios" &&
+  Constants.expoConfig?.ios?.bundleIdentifier === "dev.vasandani.kan"
+    ? "https://kan.vasandani.dev"
+    : undefined;
+
 export const DEFAULT_SERVER =
+  FIXED_SERVER ??
   (process.env.EXPO_PUBLIC_KAN_SERVER as string | undefined) ??
   "https://kan.bn";
-// The default server's; self-hosted servers report theirs from /sign-in-methods.
 const DEFAULT_COOKIE_PREFIX = "kan";
 const STORAGE_PREFIX = "kan";
+
+const clearKanSession = async () => {
+  await Promise.all([
+    SecureStore.deleteItemAsync(`${STORAGE_PREFIX}_cookie`),
+    SecureStore.deleteItemAsync(`${STORAGE_PREFIX}_session_data`),
+  ]);
+};
 
 export const queryClient = new QueryClient();
 
@@ -85,8 +100,7 @@ const connect = async (server: string, cookiePrefix: string) => {
     signingOut ??= (async () => {
       await auth.signOut().catch(() => undefined);
       await access.save(null);
-      await SecureStore.deleteItemAsync(`${STORAGE_PREFIX}_cookie`);
-      await SecureStore.deleteItemAsync(`${STORAGE_PREFIX}_session_data`);
+      await clearKanSession();
       queryClient.clear();
       auth.$store.notify("$sessionSignal");
     })().finally(() => {
@@ -106,10 +120,8 @@ const connect = async (server: string, cookiePrefix: string) => {
     onUnauthorized: () => void signOut(),
   });
 
-  const signInWithAccess = async (
-    discovery: Awaited<ReturnType<typeof discoverAccess>>,
-  ) => {
-    const grant = await authorizeAccess(server, discovery);
+  const signInWithAccess = async () => {
+    const grant = await authorizeAccess(server, await discoverAccess(server));
     if (!grant) return;
     await access.save(grant);
     try {
@@ -151,14 +163,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       SecureStore.getItemAsync(SERVER_KEY),
       SecureStore.getItemAsync(COOKIE_PREFIX_KEY),
     ]).then(async ([saved, prefix]) => {
-      const server = saved ?? DEFAULT_SERVER;
-      setState(await connect(server, prefix ?? DEFAULT_COOKIE_PREFIX));
+      if (FIXED_SERVER) {
+        if (saved && saved !== FIXED_SERVER) {
+          // A session from a previous server must never go to the fixed host.
+          await Promise.all([clearKanSession(), clearAccess()]);
+          await SecureStore.deleteItemAsync(COOKIE_PREFIX_KEY);
+          await SecureStore.deleteItemAsync(SERVER_KEY);
+        }
+        setState(await connect(FIXED_SERVER, DEFAULT_COOKIE_PREFIX));
+        return;
+      }
+      setState(
+        await connect(saved ?? DEFAULT_SERVER, prefix ?? DEFAULT_COOKIE_PREFIX),
+      );
     });
   }, []);
 
   if (!state) return null;
 
   const setServer = async (next: string | null, cookiePrefix?: string) => {
+    if (FIXED_SERVER) return;
     await state.signOut();
     const prefix = (next && cookiePrefix) || DEFAULT_COOKIE_PREFIX;
     if (next) {

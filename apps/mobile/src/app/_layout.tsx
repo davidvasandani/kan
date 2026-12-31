@@ -10,7 +10,12 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useColorScheme } from "react-native";
 
-import { queryClient, SessionProvider, useSession } from "~/lib/session";
+import {
+  FIXED_SERVER,
+  queryClient,
+  SessionProvider,
+  useSession,
+} from "~/lib/session";
 import { CloseButton, FONTS, useTheme } from "~/lib/ui";
 import { WorkspaceProvider } from "~/lib/workspace";
 
@@ -79,10 +84,12 @@ function Routes() {
       >
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="server"
-            options={{ presentation: "modal", title: "Server" }}
-          />
+          <Stack.Protected guard={!FIXED_SERVER}>
+            <Stack.Screen
+              name="server"
+              options={{ presentation: "modal", title: "Server" }}
+            />
+          </Stack.Protected>
         </Stack.Protected>
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="index" options={{ title: "Boards" }} />
