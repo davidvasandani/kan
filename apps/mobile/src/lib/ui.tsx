@@ -46,6 +46,7 @@ const light = {
   secondary: "#fcfcfc", // light-50
   onPrimary: "#fcfcfc", // light-50
   prose: "#595959", // light-950
+  link: "#2563eb",
   checkbox: "#e2e2e2", // light-500
   error: "#dc2626",
 };
@@ -66,6 +67,7 @@ const dark: typeof light = {
   secondary: "#202123", // dark-300
   onPrimary: "#0e0e10", // dark-50
   prose: "#d0d6e0", // dark-950
+  link: "#7db7ff",
   checkbox: "#2d2e31", // dark-500
   error: "#f87171",
 };
@@ -341,7 +343,7 @@ const makeStyles = (colors: Colors) =>
         borderRadius: 6,
         padding: 12,
       },
-      richLink: { color: "#2563eb", textDecorationLine: "underline" },
+      richLink: { color: colors.link, textDecorationLine: "underline" },
       mention: {
         color: "#3b82f6",
         backgroundColor: "rgba(59,130,246,0.1)",

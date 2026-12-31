@@ -206,6 +206,9 @@ importers:
       '@kan/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@kan/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@react-native-community/datetimepicker':
         specifier: 9.2.1
         version: 9.2.1(expo@58.1.1)(react-native@0.88.1(@babel/core@7.28.3)(@react-native/metro-config@0.88.1(@babel/core@7.28.3))(@types/react@19.3.0)(react@19.3.1))(react@19.3.1)
@@ -257,6 +260,9 @@ importers:
       htmlparser2:
         specifier: ^10.1.0
         version: 10.1.0
+      markdown-it:
+        specifier: ^14.3.3
+        version: 14.3.3
       react:
         specifier: catalog:react19
         version: 19.3.1
@@ -294,6 +300,9 @@ importers:
       '@kan/tsconfig':
         specifier: workspace:*
         version: link:../../tooling/typescript
+      '@types/markdown-it':
+        specifier: ^14.1.2
+        version: 14.1.2
       '@types/react':
         specifier: catalog:react19
         version: 19.3.0

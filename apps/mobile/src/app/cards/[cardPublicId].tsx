@@ -35,8 +35,9 @@ import type { Activity } from "~/lib/activity";
 import { activityIcon, activityText } from "~/lib/activity";
 import { activitiesKey, useCardEdits } from "~/lib/card-edits";
 import { CardMenu } from "~/lib/card-menu";
+import { descriptionFormat, hasDescription } from "~/lib/description";
 import { NativeMenu } from "~/lib/native-menu";
-import { hasContent, openUrl, RichText } from "~/lib/rich-text";
+import { DescriptionBody, openUrl, RichText } from "~/lib/rich-text";
 import { useSession } from "~/lib/session";
 import {
   Avatar,
@@ -668,38 +669,49 @@ function DueDate({ due, edits }: { due: Date | null; edits?: Edits }) {
   );
 }
 
-// Mobile's editor has no mentions, embeds, code blocks or rules, and would
-// flatten plain text or Markdown from the API, so those descriptions stay
-// read-only rather than lose content on save.
-const editableOnMobile = (html: string) =>
-  !hasContent(html) ||
-  (/<[a-z][^>]*>/i.test(html) &&
-    !/data-type="mention"|data-youtube|<pre|<hr/i.test(html));
-
 function Description({ card, canEdit }: { card: Card; canEdit: boolean }) {
-  const { styles } = useTheme();
-  const html = card.description ?? "";
-  const content = hasContent(html) ? (
-    <RichText html={html} />
-  ) : (
-    <Text style={styles.prose}>
-      {canEdit ? "Add description…" : "No description"}
-    </Text>
-  );
-  if (!canEdit || !editableOnMobile(html)) return content;
+  const { styles, colors } = useTheme();
+  const source = card.description ?? "";
+  const populated = hasDescription(source);
+  const editable = canEdit && descriptionFormat(source) !== "protected";
+  const edit = () =>
+    router.push({
+      pathname: "/cards/[cardPublicId]/description",
+      params: { cardPublicId: card.publicId },
+    });
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Edit description"
-      onPress={() =>
-        router.push({
-          pathname: "/cards/[cardPublicId]/description",
-          params: { cardPublicId: card.publicId },
-        })
-      }
-    >
-      {content}
-    </Pressable>
+    <View style={styles.section}>
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Description</Text>
+        {editable && populated && (
+          <Pressable
+            onPress={edit}
+            accessibilityRole="button"
+            accessibilityLabel="Edit description"
+            hitSlop={10}
+            style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+          >
+            <Feather name="edit-2" size={14} color={colors.text} />
+            <Text style={styles.sectionTitle}>Edit</Text>
+          </Pressable>
+        )}
+      </View>
+      {populated ? (
+        <DescriptionBody source={source} />
+      ) : editable ? (
+        <Pressable accessibilityRole="button" onPress={edit} hitSlop={8}>
+          <Text style={styles.prose}>Add description…</Text>
+        </Pressable>
+      ) : (
+        <Text style={styles.prose}>No description</Text>
+      )}
+      {canEdit && !editable && (
+        <Text style={styles.prose}>
+          Edit this description on the web to preserve its formatting.
+        </Text>
+      )}
+    </View>
   );
 }
 
