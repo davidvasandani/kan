@@ -49,17 +49,53 @@ const inFlight = new Map<string, number>();
 let temps = 0;
 const tempId = () => `temp-${++temps}`;
 
-function refresh(queryClient: QueryClient, cardPublicId: string) {
+function refresh(
+  queryClient: QueryClient,
+  cardPublicId: string,
+  boardId?: string,
+) {
   const cardKey = getGetCardQueryKey(cardPublicId);
-  const board = queryClient.getQueryData<Cached>(cardKey)?.data.list.board;
+  const board =
+    boardId ??
+    queryClient.getQueryData<Cached>(cardKey)?.data.list.board.publicId;
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: cardKey }),
     queryClient.invalidateQueries({ queryKey: activitiesKey(cardPublicId) }),
     board &&
       queryClient.invalidateQueries({
-        queryKey: getGetBoardQueryKey(board.publicId),
+        queryKey: getGetBoardQueryKey(board),
       }),
   ]);
+}
+
+// A board drop and a detail edit for the same card must reach the server
+// in order, even if the detail screen has already been dismissed.
+export function cardMutationOptions(
+  queryClient: QueryClient,
+  cardPublicId: string,
+  boardId?: string,
+) {
+  return {
+    scope: { id: `card:${cardPublicId}` },
+    onMutate: () => {
+      inFlight.set(cardPublicId, (inFlight.get(cardPublicId) ?? 0) + 1);
+    },
+    onSettled: () => {
+      const left = (inFlight.get(cardPublicId) ?? 1) - 1;
+      if (left) {
+        inFlight.set(cardPublicId, left);
+        // A drop must reconcile the board before list deletion is re-enabled,
+        // even when another detail edit is queued behind it.
+        if (boardId)
+          return queryClient.invalidateQueries({
+            queryKey: getGetBoardQueryKey(boardId),
+          });
+        return;
+      }
+      inFlight.delete(cardPublicId);
+      return refresh(queryClient, cardPublicId, boardId);
+    },
+  };
 }
 
 // Shows the change straight away, sends a card's edits one at a time in the
@@ -73,14 +109,9 @@ function useCardMutation<V>(
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: send,
-    scope: { id: `card:${cardPublicId}` },
+    ...cardMutationOptions(queryClient, cardPublicId),
     onError: (error: Error) =>
       Alert.alert("Couldn't save your change", error.message),
-    onSettled: () => {
-      const left = (inFlight.get(cardPublicId) ?? 1) - 1;
-      inFlight.set(cardPublicId, left);
-      if (!left) return refresh(queryClient, cardPublicId);
-    },
   });
 
   return {
@@ -94,7 +125,6 @@ function useCardMutation<V>(
           (old) => old && { ...old, data: apply(old.data, vars) },
         );
       }
-      inFlight.set(cardPublicId, (inFlight.get(cardPublicId) ?? 0) + 1);
       mutation.mutate(vars, options);
     },
   };

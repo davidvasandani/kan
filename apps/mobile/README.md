@@ -10,6 +10,15 @@ The Kan app for iOS and Android, built with Expo. It talks to any Kan server (Ka
    - **iOS Simulator:** press `i`. Start with `EXPO_PUBLIC_KAN_SERVER=http://localhost:3000` to use your local Kan instead of kan.bn, or pick it under "Use a different server".
    - **A phone:** scan the QR code with Expo Go, and use `http://<your computer's LAN IP>:3000` as the server.
 
+## Moving cards on iOS
+
+If you can edit cards, hold a card until it lifts. Drag it to the line where you
+want it to land, then release. Hold near the left or right edge to reveal other
+lists, or near the top or bottom of a long list to scroll. You can still tap a
+card to open its details and change its list there.
+
+<img src="docs/card-drag.png" width="402" alt="A lifted card and insertion line on the iOS board" />
+
 ## How it connects
 
 - The app signs in to kan.bn by default. Self-hosters switch server from "Use a different server" under the sign-in options; the choice is stored on the device. The app calls `<server>/api/v1` and `<server>/api/auth`.
