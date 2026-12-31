@@ -1,8 +1,8 @@
 import { router, Stack } from "expo-router";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Text, View } from "react-native";
+import { KeyboardAvoidingView, Text, View } from "react-native";
 
-import { discoverAccess } from "~/lib/cloudflare-access";
+import { discoverAccess, supportsAccess } from "~/lib/cloudflare-access";
 import { DEFAULT_SERVER, useSession } from "~/lib/session";
 import { Button, CloseButton, ErrorText, Input, useTheme } from "~/lib/ui";
 
@@ -35,7 +35,7 @@ export default function ServerScreen() {
           cookiePrefix?: string;
         };
         await setServer(next, cookiePrefix);
-      } else if (Platform.OS === "ios") {
+      } else if (supportsAccess()) {
         await discoverAccess(next);
         await setServer(next);
       } else {

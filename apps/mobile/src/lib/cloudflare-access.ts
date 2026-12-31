@@ -1,9 +1,20 @@
 import { AuthRequest, ResponseType } from "expo-auth-session";
+import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import { fetch as expoFetch } from "expo/fetch";
+import { Platform } from "react-native";
 
 const REDIRECT_URI = "dev.vasandani.kan:/oauth/callback";
 const STORAGE_KEY = "kan_cloudflare_access";
+
+export function supportsAccess() {
+  const schemes = Constants.expoConfig?.scheme;
+  return (
+    Platform.OS === "ios" &&
+    Array.isArray(schemes) &&
+    schemes.includes(new URL(REDIRECT_URI).protocol.slice(0, -1))
+  );
+}
 
 interface AccessDiscovery {
   authorizationEndpoint: string;

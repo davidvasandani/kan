@@ -6,7 +6,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Text, View } from "react-native";
 
-import { discoverAccess } from "~/lib/cloudflare-access";
+import { discoverAccess, supportsAccess } from "~/lib/cloudflare-access";
 import { DEFAULT_SERVER, useSession } from "~/lib/session";
 import { Button, Divider, ErrorText, Input, useTheme } from "~/lib/ui";
 
@@ -49,7 +49,7 @@ export default function SignInScreen() {
         response.headers.get("content-type")?.includes("application/json")
       )
         return { methods: (await response.json()) as SignInMethods };
-      if (Platform.OS === "ios") {
+      if (supportsAccess()) {
         try {
           return { access: await discoverAccess(server) };
         } catch {
