@@ -14,13 +14,13 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { FlatList, Platform, Pressable, Text } from "react-native";
 
-import { signOut, useSession } from "~/lib/session";
+import { useSession } from "~/lib/session";
 import { Button, useTheme, WorkspaceBadge } from "~/lib/ui";
 import { useCurrentWorkspace } from "~/lib/workspace";
 
 export default function WorkspacesScreen() {
   const { colors, styles } = useTheme();
-  const { auth } = useSession();
+  const { signOut } = useSession();
   const { workspaces, current, select, error, isPending } =
     useCurrentWorkspace();
   const choose = (publicId: string) => {
@@ -76,7 +76,7 @@ export default function WorkspacesScreen() {
             <SwiftButton
               role="destructive"
               label="Sign out"
-              onPress={() => void signOut(auth)}
+              onPress={() => void signOut()}
             />
           </Section>
         </Form>
@@ -120,7 +120,7 @@ export default function WorkspacesScreen() {
           <Button
             title="Sign out"
             variant="link"
-            onPress={() => void signOut(auth)}
+            onPress={() => void signOut()}
           />
         </>
       }

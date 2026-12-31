@@ -64,7 +64,7 @@ function Routes() {
     },
   };
   if (isPending) return null;
-  const signedIn = !!data;
+  const signedIn = Boolean(data?.user && data.session);
 
   return (
     <ThemeProvider value={theme}>
