@@ -16,6 +16,10 @@
       "types": "./src/constants/index.ts",
       "default": "./src/constants/index.ts"
     },
+    "./sanitize": {
+      "types": "./src/utils/sanitize.ts",
+      "default": "./src/utils/sanitize.ts"
+    },
     "./env": {
       "types": "./src/env.ts",
       "default": "./src/env.ts"
