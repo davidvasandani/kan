@@ -38,7 +38,20 @@ const createClient = (
   createAuthClient({
     baseURL: `${server}/api/auth`,
     fetchOptions: {
-      customFetchImpl: access.fetch,
+      async customFetchImpl(input, options) {
+        const url = input instanceof Request ? input.url : input;
+        // The Expo client sends its SecureStore cookie explicitly. On a first
+        // launch there is no session to fetch, and Access may return HTML.
+        if (
+          new URL(url).pathname.endsWith("/get-session") &&
+          !new Headers(options?.headers).has("cookie")
+        ) {
+          return new Response("null", {
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return access.fetch(input, options);
+      },
       async onRequest({ headers }) {
         const token = await access.token();
         if (token) {
