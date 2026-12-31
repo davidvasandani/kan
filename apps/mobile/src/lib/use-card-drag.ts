@@ -20,7 +20,9 @@ import type {
 } from "@kan/api-client/hooks";
 import { getGetBoardQueryKey, updateCard } from "@kan/api-client/hooks";
 
+import type { Drop } from "./card-drop";
 import {
+  columnLayout,
   edgeSpeed,
   insertionAt,
   placeCard,
@@ -41,6 +43,8 @@ interface Lift extends Point {
   left: number;
   top: number;
   width: number;
+  height: number;
+  origin: Drop;
 }
 
 function useMoveCard(boardId: string) {
@@ -110,7 +114,19 @@ export function useCardDrag(
   const [lift, setLift] = useState<Lift | null>(null);
   const pointer = useSharedValue({ x: 0, y: 0, moved: false });
   const scale = useSharedValue(1);
-  const cue = useSharedValue({ left: 0, top: 0, width: 0 });
+  const currentSlot = useRef<Drop | null>(null);
+  const [slot, setSlot] = useState<Drop | null>(null);
+
+  function preview(next: Drop | null) {
+    const previous = currentSlot.current;
+    if (
+      previous?.listPublicId === next?.listPublicId &&
+      previous?.index === next?.index
+    )
+      return;
+    currentSlot.current = next;
+    setSlot(next);
+  }
 
   function cardAt(x: number, y: number): Lift | undefined {
     const board = scroller.current
@@ -130,7 +146,7 @@ export function useCardDrag(
         y > body.bottom
       )
         continue;
-      for (const card of list.cards) {
+      for (const [index, card] of list.cards.entries()) {
         const rect = rows.current.get(card.publicId)?.getBoundingClientRect();
         if (
           !rect ||
@@ -148,6 +164,8 @@ export function useCardDrag(
           left: rect.left - board.left,
           top: rect.top - board.top,
           width: rect.width,
+          height: rect.height,
+          origin: { listPublicId: list.publicId, index },
         };
       }
     }
@@ -163,11 +181,12 @@ export function useCardDrag(
     if (!source) return;
     suppressPress.current = source.card.publicId;
     active.current = source;
+    preview(source.origin);
     setLift(source);
   }
 
   // Measure in window coordinates so nested scroll offsets and automatic iOS
-  // header insets are already accounted for. Never move rows during hover.
+  // header insets are already accounted for.
   const target = useCallback(
     (source: Lift, { x, y }: Point, step: number) => {
       const horizontal = scroller.current?.getNativeScrollRef();
@@ -208,11 +227,11 @@ export function useCardDrag(
           if (offset !== undefined)
             column?.scrollToOffset({ offset, animated: false });
         }
-        const hit = insertionAt(
+        const index = insertionAt(
           y,
           body,
           list.cards.length,
-          list.cards.findIndex((c) => c.publicId === source.card.publicId),
+          columnLayout(list.publicId, source, currentSlot.current),
           (i) => {
             const card = list.cards[i];
             return (
@@ -220,16 +239,11 @@ export function useCardDrag(
             );
           },
         );
-        if (!hit) return;
+        if (index === undefined) return;
         return {
           listPublicId: list.publicId,
-          index: hit.index,
-          line: {
-            left: body.left - board.left,
-            top:
-              Math.min(body.bottom, Math.max(body.top, hit.line)) - board.top,
-            width: source.width,
-          },
+          index,
+          left: body.left - board.left,
         };
       }
     },
@@ -246,13 +260,13 @@ export function useCardDrag(
       const point = pointer.get();
       const hit =
         point.moved && target(source, point, Math.min(32, now - last) * 0.55);
-      cue.set(hit ? hit.line : { left: 0, top: 0, width: 0 });
+      preview(hit || source.origin);
       last = now;
       frame = requestAnimationFrame(tick);
     }
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [lift, pointer, cue, target]);
+  }, [lift, pointer, target]);
 
   function finish(x: number, y: number, canceled: boolean, moved: boolean) {
     const source = active.current;
@@ -261,17 +275,17 @@ export function useCardDrag(
     requestAnimationFrame(() => {
       if (!active.current) suppressPress.current = null;
     });
+    const drop = source && !canceled && moved && target(source, { x, y }, 0);
+    preview(null);
     setLift(null);
-    cue.set({ left: 0, top: 0, width: 0 });
-    if (!source || canceled || !moved) return;
-    const drop = target(source, { x, y }, 0);
-    const change = drop && placeCard(source.lists, source.card.publicId, drop);
-    if (!drop || !change) return;
+    if (!source || !drop) return;
+    const change = placeCard(source.lists, source.card.publicId, drop);
+    if (!change) return;
     move.mutate(change);
     const view = scroller.current?.getNativeScrollRef();
     if (
       view &&
-      (drop.line.left < 0 || drop.line.left + source.width > view.clientWidth)
+      (drop.left < 0 || drop.left + source.width > view.clientWidth)
     ) {
       const index = source.lists.findIndex(
         (list) => list.publicId === drop.listPublicId,
@@ -325,7 +339,6 @@ export function useCardDrag(
       { rotate: `${(scale.get() - 1) * 50}deg` },
     ],
   }));
-  const cueStyle = useAnimatedStyle(() => cue.get());
 
   return {
     scroller,
@@ -333,7 +346,7 @@ export function useCardDrag(
     gesture,
     lift,
     previewStyle,
-    cueStyle,
+    slot,
     wasDrag: (id: string) => suppressPress.current === id,
     registerList(id: string, list: FlatList<Card> | null) {
       if (list) columns.current.set(id, list);

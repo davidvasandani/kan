@@ -238,7 +238,6 @@ const makeStyles = (colors: Colors) =>
         borderRadius: 8,
         paddingHorizontal: 12,
         paddingVertical: 8,
-        marginRight: 4,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: colors.cardRing,
         shadowColor: "#000",

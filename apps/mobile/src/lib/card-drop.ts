@@ -21,34 +21,64 @@ interface Bounds {
   bottom: number;
 }
 
-// Keep the original slot in the layout during the drag. A rendered row's
-// index still counts offscreen cards, even when FlatList has recycled them.
-export function insertionAt(
-  fingerY: number,
-  viewport: Bounds,
-  count: number,
-  sourceIndex: number,
-  measure: (index: number) => Bounds | undefined,
-) {
-  if (!count) return { index: 0, line: viewport.top };
-  // FlatList pre-renders cards beyond the visible insertion marker.
-  const y = Math.min(viewport.bottom, Math.max(viewport.top, fingerY));
-  for (let i = 0; i < count; i++) {
-    const row = measure(i);
-    if (!row || row.bottom <= row.top) continue;
-    // The initial batch can stay mounted far above the rendered window.
-    // A gap larger than the inter-card spacing has no reliable target.
-    if (i < count - 1 && y > row.bottom + 8) continue;
-    if (i > 0 && y < row.top - 8) return;
-    const index = i - (sourceIndex >= 0 && i > sourceIndex ? 1 : 0);
-    if (y < (row.top + row.bottom) / 2) return { index, line: row.top - 4 };
-    return { index: index + Number(i !== sourceIndex), line: row.bottom + 4 };
-  }
-}
+export const CARD_GAP = 8;
 
 export interface Drop {
   listPublicId: string;
   index: number;
+}
+
+// Rendering and hit testing must agree on both the gap and the shifts.
+// A negative index means the card is in a different column.
+export function columnLayout(
+  listPublicId: string,
+  lift: { origin: Drop; height: number } | null,
+  destination: Drop | null,
+) {
+  return {
+    source: lift?.origin.listPublicId === listPublicId ? lift.origin.index : -1,
+    slot: destination?.listPublicId === listPublicId ? destination.index : -1,
+    stride: lift ? lift.height + CARD_GAP : 0,
+  };
+}
+
+type Layout = ReturnType<typeof columnLayout>;
+
+// Remove the original slot first, then insert in remaining-card order.
+export function rowOffset(index: number, { source, slot, stride }: Layout) {
+  const removed = Number(source >= 0 && index > source);
+  const inserted = Number(slot >= 0 && index - removed >= slot);
+  return (inserted - removed) * stride;
+}
+
+export function insertionAt(
+  fingerY: number,
+  viewport: Bounds,
+  count: number,
+  layout: Layout,
+  measure: (index: number) => Bounds | undefined,
+) {
+  const { source, slot, stride } = layout;
+  const remaining = count - Number(source >= 0);
+  if (!remaining) return 0;
+  const y = Math.min(viewport.bottom, Math.max(viewport.top, fingerY));
+  for (let i = 0; i < count; i++) {
+    if (i === source) continue;
+    const row = measure(i);
+    if (!row || row.bottom <= row.top) continue;
+    // Measure stationary wrappers, then hit-test where the animation ends.
+    // Both neighbours accept the open slot. Larger holes between mounted
+    // FlatList batches still have no reliable target.
+    const index = i - Number(source >= 0 && i > source);
+    const offset = rowOffset(i, layout);
+    const top = row.top + offset;
+    const bottom = row.bottom + offset;
+    const after = slot === index + 1 ? stride : 0;
+    const before = slot === index ? stride : 0;
+    if (index < remaining - 1 && y > bottom + CARD_GAP + after) continue;
+    if (index > 0 && y < top - CARD_GAP - before) return;
+    return y < (top + bottom) / 2 ? index : index + 1;
+  }
 }
 
 export function placeCard(lists: List[], cardId: string, drop: Drop) {

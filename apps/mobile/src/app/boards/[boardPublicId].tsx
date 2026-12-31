@@ -24,7 +24,10 @@ import {
   GestureDetector,
   GestureHandlerRootView,
 } from "react-native-gesture-handler";
-import Animated from "react-native-reanimated";
+import Animated, {
+  useAnimatedStyle,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type {
@@ -40,6 +43,7 @@ import {
   useGetMyPermissions,
 } from "@kan/api-client/hooks";
 
+import { CARD_GAP, columnLayout, rowOffset } from "~/lib/card-drop";
 import { NativeMenu } from "~/lib/native-menu";
 import { useSession } from "~/lib/session";
 import {
@@ -248,17 +252,6 @@ export default function BoardScreen() {
                     style={[
                       {
                         position: "absolute",
-                        height: 3,
-                        borderRadius: 2,
-                        backgroundColor: colors.text,
-                      },
-                      drag.cueStyle,
-                    ]}
-                  />
-                  <Animated.View
-                    style={[
-                      {
-                        position: "absolute",
                         left: lift.left,
                         top: lift.top,
                         width: lift.width,
@@ -345,6 +338,13 @@ function Column({
 }) {
   const { colors, styles } = useTheme();
   const title = useRef<ComponentRef<typeof TextInput>>(null);
+  const layout = columnLayout(list.publicId, drag.lift, drag.slot);
+  // Transforms leave FlatList's content size unchanged. Reserve room for
+  // the displaced last row when a different list receives the card.
+  const extra =
+    layout.source < 0 && layout.slot >= 0 && list.cards.length
+      ? layout.stride
+      : 0;
   const canCreate = permissions.includes("card:create");
   const canEdit = permissions.includes("list:edit");
   // A list that looks empty during a move can still contain the card on the server.
@@ -469,7 +469,7 @@ function Column({
           drag.lift ? (
             <View
               style={{
-                height: 48,
+                height: drag.lift.height,
                 marginRight: 4,
                 borderRadius: 8,
                 borderWidth: 1,
@@ -480,10 +480,15 @@ function Column({
           ) : undefined
         }
         keyExtractor={(card) => card.publicId}
-        contentContainerStyle={{ gap: 8, paddingBottom: 4 }}
+        contentContainerStyle={{ gap: CARD_GAP, paddingBottom: 4 + extra }}
         refreshControl={<RefreshControl {...pull} />}
-        renderItem={({ item }) => (
-          <CardItem card={item} board={board} drag={drag} />
+        renderItem={({ item, index }) => (
+          <CardRow
+            card={item}
+            board={board}
+            drag={drag}
+            offset={rowOffset(index, layout)}
+          />
         )}
       />
       {canCreate && (
@@ -536,6 +541,41 @@ function NewList({
   );
 }
 
+// Only animate the child. The drag recognizer needs the original row
+// bounds even halfway through a slide or after a rapid reversal.
+function CardRow({
+  card,
+  board,
+  drag,
+  offset,
+}: {
+  card: Card;
+  board: Board;
+  drag: ReturnType<typeof useCardDrag>;
+  offset: number;
+}) {
+  const dragging = !!drag.lift;
+  const slide = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: dragging ? withTiming(offset, { duration: 150 }) : 0 },
+    ],
+  }));
+
+  return (
+    <View
+      ref={(node) => drag.registerCard(card.publicId, node)}
+      style={{
+        marginRight: 4,
+        opacity: drag.lift?.card.publicId === card.publicId ? 0 : 1,
+      }}
+    >
+      <Animated.View style={slide}>
+        <CardItem card={card} board={board} drag={drag} />
+      </Animated.View>
+    </View>
+  );
+}
+
 // Mirrors apps/web/src/views/board/components/Card.tsx.
 function CardItem({
   card,
@@ -573,11 +613,8 @@ function CardItem({
       accessibilityRole="button"
       style={({ pressed }) => [
         styles.card,
-        !drag && { marginRight: 0 },
-        drag?.lift?.card.publicId === card.publicId && { opacity: 0.15 },
         pressed && { backgroundColor: colors.cardPressed },
       ]}
-      ref={(node) => drag?.registerCard(card.publicId, node)}
       onPress={() => {
         if (drag?.wasDrag(card.publicId)) return;
         router.push({
