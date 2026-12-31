@@ -1,13 +1,12 @@
 import FontAwesome5 from "@expo/vector-icons/FontAwesome5";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import * as AppleAuthentication from "expo-apple-authentication";
 import Constants from "expo-constants";
 import { router } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Text, View } from "react-native";
 
-import { discoverAccess, supportsAccess } from "~/lib/cloudflare-access";
-import { DEFAULT_SERVER, useSession } from "~/lib/session";
+import { DEFAULT_SERVER, FIXED_SERVER, useSession } from "~/lib/session";
 import { Button, Divider, ErrorText, Input, useTheme } from "~/lib/ui";
 
 interface SignInMethods {
@@ -28,8 +27,40 @@ const byOrder = (a: string, b: string) =>
   (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99);
 
 export default function SignInScreen() {
+  return FIXED_SERVER ? <AccessSignInScreen /> : <KanSignInScreen />;
+}
+
+function AccessSignInScreen() {
+  const { styles } = useTheme();
+  const { server, signInWithAccess } = useSession();
+  const signIn = useMutation({ mutationFn: signInWithAccess });
+  const error = signIn.error?.message;
+
+  return (
+    <View style={styles.form}>
+      <View style={styles.formBody}>
+        <Text style={styles.wordmark}>{new URL(server).host}</Text>
+        <Text style={styles.title}>Welcome back</Text>
+        {error && (
+          <ErrorText>
+            {error === "Ask the Kan administrator to link your existing account"
+              ? error
+              : "Couldn't sign in with Cloudflare Access. Try again."}
+          </ErrorText>
+        )}
+        <Button
+          title="Sign in with Cloudflare Access"
+          loading={signIn.isPending}
+          onPress={() => signIn.mutate()}
+        />
+      </View>
+    </View>
+  );
+}
+
+function KanSignInScreen() {
   const { colors, styles } = useTheme();
-  const { auth, server, signInWithAccess } = useSession();
+  const { auth, server } = useSession();
   const isDefault = server === DEFAULT_SERVER;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -48,14 +79,7 @@ export default function SignInScreen() {
         response?.ok &&
         response.headers.get("content-type")?.includes("application/json")
       )
-        return { methods: (await response.json()) as SignInMethods };
-      if (supportsAccess()) {
-        try {
-          return { access: await discoverAccess(server) };
-        } catch {
-          // Ordinary Kan servers do not publish Cloudflare OAuth metadata.
-        }
-      }
+        return (await response.json()) as SignInMethods;
       throw new Error("Couldn't load this server's sign-in options");
     },
   });
@@ -164,9 +188,8 @@ export default function SignInScreen() {
       "That code didn't work",
     );
 
-  const social = [...(methods.data?.methods?.social ?? [])].sort(byOrder);
-  const hasEmail =
-    methods.data?.methods?.credentials || methods.data?.methods?.emailCode;
+  const social = [...(methods.data?.social ?? [])].sort(byOrder);
+  const hasEmail = methods.data?.credentials || methods.data?.emailCode;
 
   const icon = (provider: string) => (
     <FontAwesome5
@@ -220,35 +243,6 @@ export default function SignInScreen() {
           </View>
         ) : (
           <>
-            {methods.data?.access && (
-              <Button
-                title="Sign in with Cloudflare Access"
-                onPress={() => {
-                  const access = methods.data.access;
-                  if (!access) return;
-                  void run(
-                    "cloudflare-access",
-                    async () => {
-                      try {
-                        await signInWithAccess(access);
-                        return { error: null };
-                      } catch (error) {
-                        // Only display our specific account-linking message.
-                        const message =
-                          error instanceof Error &&
-                          error.message ===
-                            "Ask the Kan administrator to link your existing account"
-                            ? error.message
-                            : "Couldn't sign in with Cloudflare Access";
-                        return { error: { message } };
-                      }
-                    },
-                    "Couldn't sign in with Cloudflare Access",
-                  );
-                }}
-                loading={loading === "cloudflare-access"}
-              />
-            )}
             {social.length > 0 && (
               <View style={styles.stack}>
                 {social.map((provider) => (
@@ -278,12 +272,12 @@ export default function SignInScreen() {
                     autoComplete="email"
                     textContentType="emailAddress"
                     onSubmitEditing={() =>
-                      void (methods.data?.methods?.credentials
+                      void (methods.data?.credentials
                         ? signInWithPassword()
                         : sendCode())
                     }
                   />
-                  {methods.data?.methods?.credentials && (
+                  {methods.data?.credentials && (
                     <Input
                       value={password}
                       onChangeText={setPassword}
@@ -296,7 +290,7 @@ export default function SignInScreen() {
                   )}
                   <ErrorText>{error}</ErrorText>
                   <View style={{ marginTop: 8, gap: 8 }}>
-                    {methods.data?.methods?.credentials && (
+                    {methods.data?.credentials && (
                       <Button
                         title="Continue with email"
                         variant="secondary"
@@ -304,17 +298,15 @@ export default function SignInScreen() {
                         loading={loading === "password"}
                       />
                     )}
-                    {methods.data?.methods?.emailCode && (
+                    {methods.data?.emailCode && (
                       <Button
                         title={
-                          methods.data.methods.credentials
+                          methods.data.credentials
                             ? "Email me a sign-in code instead"
                             : "Continue with email"
                         }
                         variant={
-                          methods.data.methods.credentials
-                            ? "link"
-                            : "secondary"
+                          methods.data.credentials ? "link" : "secondary"
                         }
                         onPress={() => void sendCode()}
                         loading={loading === "send-code"}
