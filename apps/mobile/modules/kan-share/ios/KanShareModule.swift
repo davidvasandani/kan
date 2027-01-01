@@ -34,7 +34,12 @@ public class KanShareModule: Module {
               let data = row[kSecValueData] as? Data,
               let text = String(data: data, encoding: .utf8) else { return nil }
         let posted = UserDefaults.standard.bool(forKey: "kan.posted.\(id)")
-        return ["id": id, "text": text, "posted": posted]
+        var draft: [String: Any] = ["id": id, "text": text, "posted": posted]
+        if let summary = ShareLinkSummary(text) {
+          draft["title"] = summary.title
+          draft["host"] = summary.host
+        }
+        return draft
       }
     }
 

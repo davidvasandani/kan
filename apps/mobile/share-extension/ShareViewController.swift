@@ -26,7 +26,21 @@ private struct SharePreview: View {
       Form {
         if !text.isEmpty {
           Section {
-            Text(text)
+            if let summary = ShareLinkSummary(text) {
+              DisclosureGroup {
+                Text(text).font(.callout).textSelection(.enabled)
+              } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                  Text(summary.title).font(.headline)
+                  if summary.host != summary.title {
+                    Text(summary.host).font(.subheadline).foregroundStyle(.secondary)
+                  }
+                }
+              }
+              .accessibilityHint("Show or hide the full link")
+            } else {
+              Text(text)
+            }
           } footer: {
             Text("Open Kan and go to Boards to finish creating your card. Anyone signed in to Kan on this device can review saved drafts.")
           }
