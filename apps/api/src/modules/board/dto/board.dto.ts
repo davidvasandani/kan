@@ -105,6 +105,7 @@ const boardDetailCardSchema = z.object({
   description: z.string().nullable(),
   index: z.number(),
   cardNumber: z.number().nullable(),
+  isBlocked: z.boolean().describe("Whether any blocker is unfinished."),
   dueDate: z.iso.datetime().nullable(),
   labelPublicIds: z
     .array(z.string())
@@ -240,6 +241,7 @@ export const BoardBySlugSchema = z.object({
         z.object({
           publicId: z.string(),
           title: z.string(),
+          isBlocked: z.boolean(),
           description: z.string().nullable(),
           index: z.number(),
           dueDate: z.iso.datetime().nullable(),

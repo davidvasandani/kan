@@ -14,6 +14,7 @@ import { usePopup } from "~/providers/popup";
 import { getApiErrorStatus } from "~/utils/apiError";
 import ActivityList from "~/views/card/components/ActivityList";
 import { AttachmentThumbnails } from "~/views/card/components/AttachmentThumbnails";
+import { CardDependencies } from "~/views/card/components/CardDependencies";
 import Checklists from "~/views/card/components/Checklists";
 
 export function CardModal({
@@ -199,6 +200,19 @@ export function CardModal({
                     />
                   </div>
                 </div>
+              )}
+              {data && (
+                <CardDependencies
+                  card={data}
+                  cardHref={(publicId) => ({
+                    pathname: router.pathname,
+                    query: {
+                      ...router.query,
+                      workspaceSlug: workspaceSlug ?? "",
+                      boardSlug: [boardSlug ?? "", publicId],
+                    },
+                  })}
+                />
               )}
               {data?.attachments &&
                 data.attachments.length > 0 &&

@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 
+import * as cardDependencyRepo from "@kan/db/repository/card-dependency.repo";
 import * as cardRepo from "@kan/db/repository/card.repo";
 import { CardLabelBoardError } from "@kan/db/repository/card.repo";
 import * as cardActivityRepo from "@kan/db/repository/cardActivity.repo";
@@ -26,6 +27,7 @@ import {
   assertPermission,
   canSeeMemberEmails,
   filterBoardAssignable,
+  hasBoardAccess,
   hasPermission,
 } from "@kan/server/utils/permissions";
 import {
@@ -79,6 +81,13 @@ const resolveCardSlot = (
         : undefined;
     },
   );
+
+const dependencyErrorAs400 = (error: unknown): never => {
+  if (error instanceof cardDependencyRepo.CardDependencyError) {
+    throw new BadRequestException(error.message);
+  }
+  throw error;
+};
 
 @Injectable()
 export class CardService {
@@ -532,6 +541,44 @@ export class CardService {
     return card;
   }
 
+  async searchBlockers(input: {
+    cardPublicId: string;
+    query: string;
+    userId: string;
+  }) {
+    const card = await this.getEditableCard(input);
+    return cardDependencyRepo.searchCandidates(
+      db,
+      card.id,
+      card.boardId,
+      input.query,
+    );
+  }
+
+  async changeBlocker(input: {
+    cardPublicId: string;
+    blockerPublicId: string;
+    add: boolean;
+    userId: string;
+  }) {
+    const card = await this.getEditableCard(input);
+    const changed = await cardDependencyRepo
+      .changeBlocker(db, {
+        ...input,
+        boardId: card.boardId,
+      })
+      .catch(dependencyErrorAs400);
+    if (changed) {
+      publishBoardChange(card.boardId, input.cardPublicId, {
+        includeOrigin: true,
+      });
+      publishBoardChange(card.boardId, input.blockerPublicId, {
+        includeOrigin: true,
+      });
+    }
+    return { success: true };
+  }
+
   private async cardAndLabel(input: {
     cardPublicId: string;
     labelPublicId: string;
@@ -724,7 +771,7 @@ export class CardService {
   }
 
   async byId(input: { cardPublicId: string; userId?: string }) {
-    const { showEmails } = await this.getViewableCard(input);
+    const { card, showEmails } = await this.getViewableCard(input);
 
     const result = await cardRepo.getWithListAndMembersByPublicId(
       db,
@@ -757,8 +804,36 @@ export class CardService {
       }),
     );
 
+    const links = await cardDependencyRepo.linksForCard(
+      db,
+      card.id,
+      card.boardId,
+    );
+    const canViewArchived =
+      card.workspaceVisibility === "private" ||
+      !!card.archivedAt ||
+      (links.some(({ archivedAt }) => archivedAt) &&
+        !!input.userId &&
+        (await hasPermission(
+          db,
+          input.userId,
+          card.workspaceId,
+          "card:view",
+        )) &&
+        (await hasBoardAccess(db, input.userId, {
+          id: card.boardId,
+          workspaceId: card.workspaceId,
+          type: card.boardType,
+        })));
+    const visibleLinks = links.filter(
+      ({ archivedAt }) => !archivedAt || canViewArchived,
+    );
+
     return toJson({
       ...result,
+      blockedBy: visibleLinks.filter((link) => link.blockedBy),
+      blocks: visibleLinks.filter((link) => !link.blockedBy),
+      isBlocked: links.some((link) => link.blockedBy && !link.done),
       attachments: attachmentsWithUrls,
       members: showEmails ? result.members : result.members.map(withoutEmail),
     });
@@ -939,6 +1014,23 @@ export class CardService {
         normalizedDescription ?? "",
       );
 
+    let fromListId = existingCard.listId;
+    let relatedPublicIds: string[] = [];
+    if (slot || newList) {
+      const move = await cardDependencyRepo
+        .moveCard(db, {
+          cardPublicId: input.cardPublicId,
+          boardId: card.boardId,
+          target: newList && { boardId: newList.boardId, listId: newList.id },
+          slot: slot ?? {},
+          userId,
+        })
+        .catch(dependencyErrorAs400);
+      result = move.result;
+      fromListId = move.fromListId;
+      relatedPublicIds = move.relatedPublicIds;
+    }
+
     if (
       input.title ||
       normalizedDescription !== undefined ||
@@ -955,14 +1047,6 @@ export class CardService {
         },
         { cardPublicId: input.cardPublicId },
       );
-    }
-
-    if (slot || newListId !== undefined) {
-      result = await cardRepo.reorder(db, {
-        cardId: existingCard.id,
-        slot: slot ?? {},
-        newListId: newListId,
-      });
     }
 
     if (!result)
@@ -1026,12 +1110,12 @@ export class CardService {
       });
     }
 
-    if (newListId && existingCard.listId !== newListId) {
+    if (newListId && fromListId !== newListId) {
       activities.push({
         type: "card.updated.list" as const,
         cardId: result.id,
         createdBy: userId,
-        fromListId: existingCard.listId,
+        fromListId,
         toListId: newListId,
       });
     }
@@ -1085,7 +1169,7 @@ export class CardService {
     }
     // newList is set exactly when listPublicId was given and resolved.
     const movedToList =
-      newList && existingCard.listId !== newList.id ? newList : undefined;
+      newList && fromListId !== newList.id ? newList : undefined;
     const movedToNewList = Boolean(movedToList);
     const currentWebhookListPublicId =
       movedToList?.publicId ?? existingCard.list.publicId;
@@ -1124,6 +1208,24 @@ export class CardService {
       log.error({ err: error }, "Webhook delivery failed");
     });
 
+    if (
+      input.title &&
+      existingCard.title !== input.title &&
+      !relatedPublicIds.length
+    ) {
+      relatedPublicIds = (
+        await cardDependencyRepo.linksForCard(
+          db,
+          card.id,
+          newList?.boardId ?? card.boardId,
+        )
+      ).map((link) => link.publicId);
+    }
+    for (const relatedPublicId of relatedPublicIds) {
+      publishBoardChange(card.boardId, relatedPublicId, {
+        includeOrigin: true,
+      });
+    }
     publishBoardChange(card.boardId, input.cardPublicId);
     if (newList && newList.boardId !== card.boardId)
       publishBoardChange(newList.boardId, input.cardPublicId);

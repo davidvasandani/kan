@@ -39,6 +39,7 @@ import ActivityList from "./components/ActivityList";
 import { ActivitySortOrderToggle } from "./components/ActivitySortOrderToggle";
 import { AttachmentThumbnails } from "./components/AttachmentThumbnails";
 import { AttachmentUpload } from "./components/AttachmentUpload";
+import { CardDependencies } from "./components/CardDependencies";
 import Checklists from "./components/Checklists";
 import { DeleteCardConfirmation } from "./components/DeleteCardConfirmation";
 import { DeleteChecklistConfirmation } from "./components/DeleteChecklistConfirmation";
@@ -507,6 +508,20 @@ export default function CardPage({ isTemplate }: { isTemplate?: boolean }) {
                       </div>
                     </form>
                   </div>
+                  <CardDependencies
+                    key={card.publicId}
+                    card={card}
+                    canEdit={!!canEdit}
+                    cardHref={(publicId) => {
+                      const path = isTemplate
+                        ? `/templates/${boardId}/cards/${publicId}`
+                        : `/cards/${publicId}`;
+                      return {
+                        pathname: path,
+                        query: { returnUrl: boardReturnUrl },
+                      };
+                    }}
+                  />
                   <Checklists
                     checklists={card.checklists}
                     cardPublicId={cardId}

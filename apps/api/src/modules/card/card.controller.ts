@@ -22,11 +22,14 @@ import { CardService } from "./card.service.js";
 import {
   ActivitiesQueryDto,
   ActivitiesResponseDto,
+  BlockerCandidatesDto,
   CardDetailDto,
   CommentDetailResponseDto,
   CommentDto,
   CreateCardDto,
   DuplicateCardDto,
+  SearchCardBlockersDto,
+  SuccessResponseDto,
   UpdateCardDto,
 } from "./dto/card.dto.js";
 
@@ -59,6 +62,67 @@ export class CardController {
       ...input,
       userId: user.id,
       userName: user.name,
+    });
+  }
+
+  @Get(":cardPublicId/blocker-candidates")
+  @ApiOperation({
+    operationId: "searchCardBlockers",
+    summary: "Find cards to add as blockers",
+  })
+  @ApiParam({ name: "cardPublicId" })
+  @ZodResponse({ status: 200, type: BlockerCandidatesDto })
+  async searchBlockers(
+    @CurrentUser() user: User,
+    @Param("cardPublicId") cardPublicId: string,
+    @Query() input: SearchCardBlockersDto,
+  ) {
+    return this.cardService.searchBlockers({
+      cardPublicId,
+      ...input,
+      userId: user.id,
+    });
+  }
+
+  @Put(":cardPublicId/blockers/:blockerPublicId")
+  @ApiOperation({
+    operationId: "addCardBlocker",
+    summary: "Add a blocker to a card",
+  })
+  @ApiParam({ name: "cardPublicId" })
+  @ApiParam({ name: "blockerPublicId" })
+  @ZodResponse({ status: 200, type: SuccessResponseDto })
+  async addBlocker(
+    @CurrentUser() user: User,
+    @Param("cardPublicId") cardPublicId: string,
+    @Param("blockerPublicId") blockerPublicId: string,
+  ) {
+    return this.cardService.changeBlocker({
+      cardPublicId,
+      blockerPublicId,
+      add: true,
+      userId: user.id,
+    });
+  }
+
+  @Delete(":cardPublicId/blockers/:blockerPublicId")
+  @ApiOperation({
+    operationId: "removeCardBlocker",
+    summary: "Remove a blocker from a card",
+  })
+  @ApiParam({ name: "cardPublicId" })
+  @ApiParam({ name: "blockerPublicId" })
+  @ZodResponse({ status: 200, type: SuccessResponseDto })
+  async removeBlocker(
+    @CurrentUser() user: User,
+    @Param("cardPublicId") cardPublicId: string,
+    @Param("blockerPublicId") blockerPublicId: string,
+  ) {
+    return this.cardService.changeBlocker({
+      cardPublicId,
+      blockerPublicId,
+      add: false,
+      userId: user.id,
     });
   }
 

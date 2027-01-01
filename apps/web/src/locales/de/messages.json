@@ -628,6 +628,18 @@
     ],
     "translation": "Element hinzufügen..."
   },
+  "UlQkn3": {
+    "message": "Add blocker",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        110
+      ]
+    ],
+    "translation": "Blockierende Karte hinzufügen"
+  },
   "0Jeh9Q": {
     "message": "Add board member",
     "placeholders": {},
@@ -857,6 +869,22 @@
     ],
     "translation": "hat {0} Labels hinzugefügt: <0>{labelList}</0>"
   },
+  "SjO7s3": {
+    "message": "added <0>{relatedCardTicket}</0> as a blocker",
+    "placeholders": {
+      "relatedCardTicket": [
+        "relatedCardTicket"
+      ]
+    },
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/ActivityList.tsx",
+        126
+      ]
+    ],
+    "translation": "hat <0>{relatedCardTicket}</0> als blockierende Karte hinzugefügt"
+  },
   "o_Okt2": {
     "message": "Added 3 cards to Planned on the Roadmap board.",
     "placeholders": {},
@@ -868,6 +896,18 @@
       ]
     ],
     "translation": "3 Karten zu „Geplant“ auf dem Roadmap-Board hinzugefügt."
+  },
+  "QwTiT4": {
+    "message": "added a blocker",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/ActivityList.tsx",
+        154
+      ]
+    ],
+    "translation": "hat eine blockierende Karte hinzugefügt"
   },
   "h4VV67": {
     "message": "added a checklist",
@@ -1948,6 +1988,30 @@
     ],
     "translation": "Abrechnungsportal"
   },
+  "32TndD": {
+    "message": "Blocked",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/board/components/Card.tsx",
+        106
+      ]
+    ],
+    "translation": "Blockiert"
+  },
+  "--lIxB": {
+    "message": "Blocked by",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        97
+      ]
+    ],
+    "translation": "Blockiert durch"
+  },
   "OLMhPm": {
     "message": "Blockquote",
     "placeholders": {},
@@ -1959,6 +2023,18 @@
       ]
     ],
     "translation": "Blockzitat"
+  },
+  "7s3WlU": {
+    "message": "Blocks",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        213
+      ]
+    ],
+    "translation": "Blockiert folgende Karten"
   },
   "4RoY9J": {
     "message": "Blog Post",
@@ -4956,6 +5032,10 @@
       [
         "src/views/boards/components/TemplateBoards.tsx",
         68
+      ],
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        128
       ]
     ],
     "translation": "Fertig"
@@ -8826,6 +8906,10 @@
       [
         "src/views/board/archived/index.tsx",
         217
+      ],
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        177
       ]
     ],
     "translation": "Keine passenden Karten"
@@ -9885,6 +9969,10 @@
       [
         "src/views/public/board/index.tsx",
         94
+      ],
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        62
       ]
     ],
     "translation": "Bitte versuchen Sie es erneut."
@@ -10204,6 +10292,22 @@
     ],
     "translation": "Entfernen"
   },
+  "CChqjr": {
+    "message": "Remove blocker {0}",
+    "placeholders": {
+      "0": [
+        "ticket(link) ?? link.title"
+      ]
+    },
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        138
+      ]
+    ],
+    "translation": "Blockierende Karte {0} entfernen"
+  },
   "WliI9l": {
     "message": "Remove due date",
     "placeholders": {},
@@ -10286,6 +10390,34 @@
       ]
     ],
     "translation": "hat {0} Labels entfernt: <0>{labelList}</0>"
+  },
+  "I1Dfn3": {
+    "message": "removed <0>{relatedCardTicket}</0> as a blocker",
+    "placeholders": {
+      "relatedCardTicket": [
+        "relatedCardTicket"
+      ]
+    },
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/ActivityList.tsx",
+        133
+      ]
+    ],
+    "translation": "hat <0>{relatedCardTicket}</0> als blockierende Karte entfernt"
+  },
+  "9xGLgk": {
+    "message": "removed a blocker",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/ActivityList.tsx",
+        155
+      ]
+    ],
+    "translation": "hat eine blockierende Karte entfernt"
   },
   "kQwvU8": {
     "message": "removed a label from the card",
@@ -10748,6 +10880,34 @@
       ]
     ],
     "translation": "Boards und Karten durchsuchen..."
+  },
+  "k_GSOP": {
+    "message": "Search by title or ticket ID",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        155
+      ],
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        156
+      ]
+    ],
+    "translation": "Nach Titel oder Ticket-ID suchen"
+  },
+  "AC6wXu": {
+    "message": "Searching cards…",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        168
+      ]
+    ],
+    "translation": "Karten werden gesucht…"
   },
   "66Jmqh": {
     "message": "Seat limit reached",
@@ -12763,6 +12923,37 @@
     ],
     "translation": "Triage"
   },
+  "GkirjU": {
+    "message": "triggered an automatic move from <0>{0}</0> to <1>{1}</1> when the last blocker cleared",
+    "placeholders": {
+      "0": [
+        "truncate(fromList)"
+      ],
+      "1": [
+        "truncate(toList)"
+      ]
+    },
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/ActivityList.tsx",
+        140
+      ]
+    ],
+    "translation": "hat eine automatische Verschiebung von <0>{0}</0> nach <1>{1}</1> ausgelöst, nachdem die letzte Blockierung aufgehoben wurde"
+  },
+  "VNiCKj": {
+    "message": "triggered an automatic move when the last blocker cleared",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/ActivityList.tsx",
+        156
+      ]
+    ],
+    "translation": "hat eine automatische Verschiebung ausgelöst, nachdem die letzte Blockierung aufgehoben wurde"
+  },
   "gCo_Xd": {
     "message": "Trusted by fast-moving teams around the world",
     "placeholders": {},
@@ -13197,6 +13388,18 @@
     ],
     "translation": "Berechtigungen konnten nicht zurückgesetzt werden"
   },
+  "lEFxAh": {
+    "message": "Unable to search for cards",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        174
+      ]
+    ],
+    "translation": "Kartensuche fehlgeschlagen"
+  },
   "A8jqN7": {
     "message": "Unable to send feedback",
     "placeholders": {},
@@ -13236,6 +13439,18 @@
       ]
     ],
     "translation": "Webhook konnte nicht getestet werden"
+  },
+  "nAwvz3": {
+    "message": "Unable to update blockers",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        58
+      ]
+    ],
+    "translation": "Blockierende Karten konnten nicht aktualisiert werden"
   },
   "T7Mywq": {
     "message": "Unable to update board",

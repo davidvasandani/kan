@@ -286,6 +286,8 @@ export type BoardDetailDtoOutputListsItemCardsItem = {
   index: number;
   /** @nullable */
   cardNumber: number | null;
+  /** Whether any blocker is unfinished. */
+  isBlocked: boolean;
   /**
      * @nullable
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -472,6 +474,7 @@ export type BoardBySlugDtoOutputListsItemCardsItemCommentsItem = {
 export type BoardBySlugDtoOutputListsItemCardsItem = {
   publicId: string;
   title: string;
+  isBlocked: boolean;
   /** @nullable */
   description: string | null;
   index: number;
@@ -670,6 +673,24 @@ export interface CreateCardDto {
   dueDate?: string | null;
 }
 
+export type CardDetailDtoOutputBlockedByItem = {
+  publicId: string;
+  title: string;
+  /** @nullable */
+  cardNumber: number | null;
+  /** Whether the card is in Done. */
+  done: boolean;
+};
+
+export type CardDetailDtoOutputBlocksItem = {
+  publicId: string;
+  title: string;
+  /** @nullable */
+  cardNumber: number | null;
+  /** Whether the card is in Done. */
+  done: boolean;
+};
+
 export type CardDetailDtoOutputLabelsItem = {
   publicId: string;
   name: string;
@@ -784,6 +805,12 @@ export interface CardDetailDtoOutput {
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
      */
   archivedAt: string | null;
+  /** Cards this card waits for. */
+  blockedBy: CardDetailDtoOutputBlockedByItem[];
+  /** Cards that wait for this card. */
+  blocks: CardDetailDtoOutputBlocksItem[];
+  /** Whether any blocker is unfinished. */
+  isBlocked: boolean;
   labels: CardDetailDtoOutputLabelsItem[];
   attachments: CardDetailDtoOutputAttachmentsItem[];
   checklists: CardDetailDtoOutputChecklistsItem[];
@@ -823,6 +850,21 @@ export interface UpdateCardDto {
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
      */
   dueDate?: string | null;
+}
+
+export type BlockerCandidatesDtoOutputItem = {
+  publicId: string;
+  title: string;
+  /** @nullable */
+  cardNumber: number | null;
+  /** Whether the card is in Done. */
+  done: boolean;
+};
+
+export type BlockerCandidatesDtoOutput = BlockerCandidatesDtoOutputItem[];
+
+export interface SuccessResponseDtoOutput {
+  success: boolean;
 }
 
 export interface DuplicateCardDto {
@@ -990,6 +1032,8 @@ export type ActivitiesResponseDtoOutputResultsItem = {
   toIndex: number | null;
   /** @nullable */
   fromTitle: string | null;
+  /** @nullable */
+  relatedCardTicket: string | null;
   /** @nullable */
   toTitle: string | null;
   /** @nullable */
@@ -2080,6 +2124,15 @@ export const GetPublicBoardBySlugDueDateFiltersItem = {
   'next-month': 'next-month',
   'no-due-date': 'no-due-date',
 } as const;
+
+export type SearchCardBlockersParams = {
+  /**
+   * Card title or exact ticket ID on this board.
+   * @minLength 1
+   * @maxLength 2000
+   */
+  query: string;
+};
 
 export type GetCardActivitiesParams = {
   /**
@@ -4539,6 +4592,324 @@ export function useGetCard<TData = Awaited<ReturnType<typeof getCard>>, TError =
 
 
 
+
+export type searchCardBlockersResponse200 = {
+  data: BlockerCandidatesDtoOutput
+  status: 200
+}
+
+export type searchCardBlockersResponseDefault = {
+  data: ApiError
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type searchCardBlockersResponseSuccess = (searchCardBlockersResponse200) & {
+  headers: Headers;
+};
+export type searchCardBlockersResponseError = (searchCardBlockersResponseDefault) & {
+  headers: Headers;
+};
+
+export const getSearchCardBlockersUrl = (cardPublicId: string,
+    params: SearchCardBlockersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/cards/${cardPublicId}/blocker-candidates?${stringifiedParams}` : `/cards/${cardPublicId}/blocker-candidates`
+}
+
+/**
+ * @summary Find cards to add as blockers
+ */
+export const searchCardBlockers = async (cardPublicId: string,
+    params: SearchCardBlockersParams, options?: Parameters<typeof customFetch>[1]): Promise<searchCardBlockersResponseSuccess> => {
+
+  return customFetch<searchCardBlockersResponseSuccess>(getSearchCardBlockersUrl(cardPublicId,params),
+  {
+      credentials: 'include',
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getSearchCardBlockersQueryKey = (cardPublicId: string,
+    params?: SearchCardBlockersParams,) => {
+    return [
+    `/cards/${cardPublicId}/blocker-candidates`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getSearchCardBlockersQueryOptions = <TData = Awaited<ReturnType<typeof searchCardBlockers>>, TError = ApiError>(cardPublicId: string,
+    params: SearchCardBlockersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchCardBlockers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSearchCardBlockersQueryKey(cardPublicId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof searchCardBlockers>>> = ({ signal }) => searchCardBlockers(cardPublicId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: cardPublicId !== null && cardPublicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof searchCardBlockers>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SearchCardBlockersQueryResult = NonNullable<Awaited<ReturnType<typeof searchCardBlockers>>>
+export type SearchCardBlockersQueryError = ApiError
+
+
+/** @summary Find cards to add as blockers */
+export function useSearchCardBlockers<TData = Awaited<ReturnType<typeof searchCardBlockers>>, TError = ApiError>(
+ cardPublicId: string,
+    params: SearchCardBlockersParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchCardBlockers>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchCardBlockers>>,
+          TError,
+          Awaited<ReturnType<typeof searchCardBlockers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Find cards to add as blockers */
+export function useSearchCardBlockers<TData = Awaited<ReturnType<typeof searchCardBlockers>>, TError = ApiError>(
+ cardPublicId: string,
+    params: SearchCardBlockersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchCardBlockers>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof searchCardBlockers>>,
+          TError,
+          Awaited<ReturnType<typeof searchCardBlockers>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Find cards to add as blockers */
+export function useSearchCardBlockers<TData = Awaited<ReturnType<typeof searchCardBlockers>>, TError = ApiError>(
+ cardPublicId: string,
+    params: SearchCardBlockersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchCardBlockers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Find cards to add as blockers */
+export function useSearchCardBlockers<TData = Awaited<ReturnType<typeof searchCardBlockers>>, TError = ApiError>(
+ cardPublicId: string,
+    params: SearchCardBlockersParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof searchCardBlockers>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getSearchCardBlockersQueryOptions(cardPublicId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export type addCardBlockerResponse200 = {
+  data: SuccessResponseDtoOutput
+  status: 200
+}
+
+export type addCardBlockerResponseDefault = {
+  data: ApiError
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type addCardBlockerResponseSuccess = (addCardBlockerResponse200) & {
+  headers: Headers;
+};
+export type addCardBlockerResponseError = (addCardBlockerResponseDefault) & {
+  headers: Headers;
+};
+
+export const getAddCardBlockerUrl = (cardPublicId: string,
+    blockerPublicId: string,) => {
+
+
+
+
+  return `/cards/${cardPublicId}/blockers/${blockerPublicId}`
+}
+
+/**
+ * @summary Add a blocker to a card
+ */
+export const addCardBlocker = async (cardPublicId: string,
+    blockerPublicId: string, options?: Parameters<typeof customFetch>[1]): Promise<addCardBlockerResponseSuccess> => {
+
+  return customFetch<addCardBlockerResponseSuccess>(getAddCardBlockerUrl(cardPublicId,blockerPublicId),
+  {
+      credentials: 'include',
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getAddCardBlockerMutationKey = () => ['addCardBlocker'] as const;
+
+export const getAddCardBlockerMutationOptions = <TError = ApiError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addCardBlocker>>, TError,AddCardBlockerMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof addCardBlocker>>, TError,AddCardBlockerMutationVariables, TContext> => {
+
+const mutationKey = getAddCardBlockerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addCardBlocker>>, AddCardBlockerMutationVariables> = (props) => {
+          const {cardPublicId,blockerPublicId} = props ?? {};
+
+          return  addCardBlocker(cardPublicId,blockerPublicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddCardBlockerMutationResult = NonNullable<Awaited<ReturnType<typeof addCardBlocker>>>
+
+    export type AddCardBlockerMutationError = ApiError
+    export type AddCardBlockerMutationVariables = {cardPublicId: string;blockerPublicId: string}
+
+    /** @summary Add a blocker to a card */
+export const useAddCardBlocker = <TError = ApiError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addCardBlocker>>, TError,AddCardBlockerMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addCardBlocker>>,
+        TError,
+        AddCardBlockerMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddCardBlockerMutationOptions(options), queryClient);
+    }
+
+export type removeCardBlockerResponse200 = {
+  data: SuccessResponseDtoOutput
+  status: 200
+}
+
+export type removeCardBlockerResponseDefault = {
+  data: ApiError
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type removeCardBlockerResponseSuccess = (removeCardBlockerResponse200) & {
+  headers: Headers;
+};
+export type removeCardBlockerResponseError = (removeCardBlockerResponseDefault) & {
+  headers: Headers;
+};
+
+export const getRemoveCardBlockerUrl = (cardPublicId: string,
+    blockerPublicId: string,) => {
+
+
+
+
+  return `/cards/${cardPublicId}/blockers/${blockerPublicId}`
+}
+
+/**
+ * @summary Remove a blocker from a card
+ */
+export const removeCardBlocker = async (cardPublicId: string,
+    blockerPublicId: string, options?: Parameters<typeof customFetch>[1]): Promise<removeCardBlockerResponseSuccess> => {
+
+  return customFetch<removeCardBlockerResponseSuccess>(getRemoveCardBlockerUrl(cardPublicId,blockerPublicId),
+  {
+      credentials: 'include',
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRemoveCardBlockerMutationKey = () => ['removeCardBlocker'] as const;
+
+export const getRemoveCardBlockerMutationOptions = <TError = ApiError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeCardBlocker>>, TError,RemoveCardBlockerMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof removeCardBlocker>>, TError,RemoveCardBlockerMutationVariables, TContext> => {
+
+const mutationKey = getRemoveCardBlockerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof removeCardBlocker>>, RemoveCardBlockerMutationVariables> = (props) => {
+          const {cardPublicId,blockerPublicId} = props ?? {};
+
+          return  removeCardBlocker(cardPublicId,blockerPublicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RemoveCardBlockerMutationResult = NonNullable<Awaited<ReturnType<typeof removeCardBlocker>>>
+
+    export type RemoveCardBlockerMutationError = ApiError
+    export type RemoveCardBlockerMutationVariables = {cardPublicId: string;blockerPublicId: string}
+
+    /** @summary Remove a blocker from a card */
+export const useRemoveCardBlocker = <TError = ApiError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof removeCardBlocker>>, TError,RemoveCardBlockerMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof removeCardBlocker>>,
+        TError,
+        RemoveCardBlockerMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRemoveCardBlockerMutationOptions(options), queryClient);
+    }
 
 export type archiveCardResponse200 = {
   data: CardDetailDtoOutput

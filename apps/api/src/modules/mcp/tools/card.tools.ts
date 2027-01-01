@@ -12,12 +12,14 @@ import { CardService } from "../../card/card.service.js";
 import {
   ActivitiesQuerySchema,
   ActivitiesResponseDto,
+  BlockerCandidatesDto,
   CardDetailDto,
   CommentDetailResponseDto,
   CommentSchema,
   CreateCardSchema,
   DuplicateCardSchema,
   PublicIdResponseDto,
+  SearchCardBlockersSchema,
   SuccessResponseDto,
   UpdateCardSchema,
 } from "../../card/dto/card.dto.js";
@@ -47,6 +49,14 @@ const CommentIdSchema = CardIdSchema.extend({
   commentPublicId,
 });
 const UpdateCommentSchema = CommentIdSchema.extend(CommentSchema.shape);
+const CardBlockerSchema = CardIdSchema.extend({
+  blockerPublicId: cardPublicId.describe(
+    "The public ID of the card that blocks this card.",
+  ),
+});
+const SearchBlockersWithIdSchema = SearchCardBlockersSchema.extend(
+  CardIdSchema.shape,
+);
 const CardLabelSchema = CardIdSchema.extend({
   labelPublicId,
 });
@@ -64,7 +74,7 @@ export class CardTools {
   @Tool({
     name: "get_card",
     description:
-      "Get a card with its labels, members, checklists and attachments. Use get_card_activities for its comments and history.",
+      "Get a card with its blockers, dependents, labels, members, checklists and attachments. Use get_card_activities for its comments and history.",
     parameters: CardIdSchema,
   })
   @McpResponse(CardDetailDto)
@@ -75,6 +85,60 @@ export class CardTools {
   ) {
     const user = requireMcpUser(rawRequest);
     return this.cardService.byId({ ...args, userId: user.id });
+  }
+
+  @Tool({
+    name: "search_card_blockers",
+    description:
+      "Find cards on the same board by title or ticket ID to add as blockers.",
+    parameters: SearchBlockersWithIdSchema,
+  })
+  @McpResponse(BlockerCandidatesDto)
+  async searchCardBlockers(
+    @Payload() args: z.infer<typeof SearchBlockersWithIdSchema>,
+    @Ctx() _context: unknown,
+    @McpRawRequest() rawRequest: McpRequest,
+  ) {
+    const user = requireMcpUser(rawRequest);
+    return this.cardService.searchBlockers({ ...args, userId: user.id });
+  }
+
+  @Tool({
+    name: "add_card_blocker",
+    description: "Link a card to a blocker on the same board.",
+    parameters: CardBlockerSchema,
+  })
+  @McpResponse(SuccessResponseDto)
+  async addCardBlocker(
+    @Payload() args: z.infer<typeof CardBlockerSchema>,
+    @Ctx() _context: unknown,
+    @McpRawRequest() rawRequest: McpRequest,
+  ) {
+    const user = requireMcpUser(rawRequest);
+    return this.cardService.changeBlocker({
+      ...args,
+      add: true,
+      userId: user.id,
+    });
+  }
+
+  @Tool({
+    name: "remove_card_blocker",
+    description: "Remove a blocker link from a card.",
+    parameters: CardBlockerSchema,
+  })
+  @McpResponse(SuccessResponseDto)
+  async removeCardBlocker(
+    @Payload() args: z.infer<typeof CardBlockerSchema>,
+    @Ctx() _context: unknown,
+    @McpRawRequest() rawRequest: McpRequest,
+  ) {
+    const user = requireMcpUser(rawRequest);
+    return this.cardService.changeBlocker({
+      ...args,
+      add: false,
+      userId: user.id,
+    });
   }
 
   @Tool({

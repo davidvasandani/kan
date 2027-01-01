@@ -58,7 +58,7 @@ export function registerCardTools(server: McpServer, client: KanClient): void {
     "get_card",
     {
       description:
-        "Get a card with its labels, members, checklists and attachments. Use get_card_activities for its comments and history.",
+        "Get a card with its blockers, dependents, labels, members, checklists and attachments. Use get_card_activities for its comments and history.",
       inputSchema: z.object({
         cardPublicId: z.string().describe("The card's public ID"),
       }),
@@ -70,6 +70,59 @@ export function registerCardTools(server: McpServer, client: KanClient): void {
       };
     },
   );
+
+  server.registerTool(
+    "search_card_blockers",
+    {
+      description:
+        "Find cards on the same board by title or ticket ID to add as blockers.",
+      inputSchema: z.object({
+        cardPublicId: z.string().describe("The card's public ID"),
+        query: z
+          .string()
+          .trim()
+          .min(1)
+          .max(2000)
+          .describe("Card title or exact ticket ID"),
+      }),
+    },
+    async ({ cardPublicId, query }) => {
+      const data = await client.request(
+        "GET",
+        `/cards/${cardPublicId}/blocker-candidates?query=${encodeURIComponent(query)}`,
+      );
+      return {
+        content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+      };
+    },
+  );
+
+  for (const [name, method, description] of [
+    ["add_card_blocker", "PUT", "Link a card to a blocker on the same board."],
+    ["remove_card_blocker", "DELETE", "Remove a blocker link from a card."],
+  ] as const) {
+    server.registerTool(
+      name,
+      {
+        description,
+        inputSchema: z.object({
+          cardPublicId: z.string().describe("The card's public ID"),
+          blockerPublicId: z
+            .string()
+            .describe("The public ID of the card that blocks this card"),
+        }),
+      },
+      async ({ cardPublicId, blockerPublicId }) => {
+        const data = await client.request(
+          method,
+          `/cards/${cardPublicId}/blockers/${blockerPublicId}`,
+        );
+        return {
+          content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+        };
+      },
+    );
+  }
 
   server.registerTool(
     "update_card",

@@ -1,6 +1,7 @@
 import { ForbiddenException } from "@nestjs/common";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as cardDependencyRepo from "@kan/db/repository/card-dependency.repo";
 import * as cardRepo from "@kan/db/repository/card.repo";
 import { CardLabelBoardError } from "@kan/db/repository/card.repo";
 import * as cardActivityRepo from "@kan/db/repository/cardActivity.repo";
@@ -70,6 +71,7 @@ beforeEach(() => {
   vi.spyOn(webhook, "sendWebhooksForWorkspace").mockResolvedValue(undefined);
   vi.spyOn(notifications, "sendMentionEmails").mockResolvedValue(undefined);
   vi.spyOn(cardActivityRepo, "create").mockResolvedValue(undefined);
+  vi.spyOn(cardDependencyRepo, "linksForCard").mockResolvedValue([]);
   vi.spyOn(cardActivityRepo, "bulkCreate").mockResolvedValue(
     undefined as never,
   );
@@ -195,7 +197,7 @@ describe("archived cards", () => {
     "can't be moved (%o)",
     async (move) => {
       const update = vi.spyOn(cardRepo, "update");
-      const reorder = vi.spyOn(cardRepo, "reorder");
+      const reorder = vi.spyOn(cardDependencyRepo, "moveCard");
 
       await expect(
         service.update({ ...input, title: "New", ...move }),
@@ -491,7 +493,7 @@ describe("CardService.update", () => {
       (_db, publicId) => Promise.resolve(cardsByPublicId[publicId]) as never,
     );
     const update = vi.spyOn(cardRepo, "update");
-    const reorder = vi.spyOn(cardRepo, "reorder");
+    const reorder = vi.spyOn(cardDependencyRepo, "moveCard");
 
     await expect(
       service.update({
@@ -530,7 +532,11 @@ describe("CardService.update", () => {
       publicId: "list_other12",
       boardId: 3,
     } as never);
-    vi.spyOn(cardRepo, "reorder").mockResolvedValue(updated);
+    vi.spyOn(cardDependencyRepo, "moveCard").mockResolvedValue({
+      result: updated,
+      fromListId: 7,
+      relatedPublicIds: [],
+    });
     vi.spyOn(cardRepo, "getAssignees").mockResolvedValue([
       { id: 11 },
       { id: 12 },
@@ -911,5 +917,37 @@ describe("paused members", () => {
     expect(copyMembers.mock.calls[0]?.[1]).toEqual([
       { cardId: 9, workspaceMemberId: 20 },
     ]);
+  });
+});
+
+describe("card blocker permissions", () => {
+  const input = {
+    cardPublicId: "card_1234567",
+    blockerPublicId: "card_7654321",
+    userId: "user_1",
+    add: true,
+  };
+
+  it("checks edit and board access before changing links", async () => {
+    const change = vi.spyOn(cardDependencyRepo, "changeBlocker");
+    vi.mocked(permissions.assertBoardAccess).mockRejectedValueOnce(
+      new ForbiddenException(),
+    );
+    await expect(service.changeBlocker(input)).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(permissions.assertCanEdit).toHaveBeenCalled();
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it("returns a bad request for circular dependencies", async () => {
+    vi.spyOn(cardDependencyRepo, "changeBlocker").mockRejectedValueOnce(
+      new cardDependencyRepo.CardDependencyError(
+        "This link would create a circular dependency.",
+      ),
+    );
+    await expect(service.changeBlocker(input)).rejects.toMatchObject({
+      status: 400,
+    });
   });
 });

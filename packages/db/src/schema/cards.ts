@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   bigint,
   bigserial,
+  check,
   customType,
   index,
   integer,
@@ -54,6 +55,9 @@ export const activityTypes = [
   "card.archived",
   "card.unarchived",
   "card.deleted",
+  "card.blocker.added",
+  "card.blocker.removed",
+  "card.unblocked",
 ] as const;
 
 export type ActivityType = (typeof activityTypes)[number];
@@ -104,6 +108,26 @@ export const cards = pgTable(
     index("card_archived_at_idx")
       .on(table.archivedAt)
       .where(sql`${table.archivedAt} is not null`),
+  ],
+).enableRLS();
+
+export const cardDependencies = pgTable(
+  "card_dependency",
+  {
+    cardId: bigint("cardId", { mode: "number" })
+      .notNull()
+      .references(() => cards.id, { onDelete: "cascade" }),
+    blockerId: bigint("blockerId", { mode: "number" })
+      .notNull()
+      .references(() => cards.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.cardId, table.blockerId] }),
+    index("card_dependency_blocker_idx").on(table.blockerId),
+    check(
+      "card_dependency_distinct_cards",
+      sql`${table.cardId} <> ${table.blockerId}`,
+    ),
   ],
 ).enableRLS();
 
@@ -168,6 +192,7 @@ export const cardActivities = pgTable(
     workspaceMemberId: bigint("workspaceMemberId", {
       mode: "number",
     }).references(() => workspaceMembers.id, { onDelete: "set null" }),
+    relatedCardTicket: text("relatedCardTicket"),
     fromTitle: text("fromTitle"),
     toTitle: text("toTitle"),
     fromDescription: text("fromDescription"),

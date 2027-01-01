@@ -220,6 +220,7 @@ export default function PublicBoardView() {
                           >
                             <Card
                               title={card.title}
+                              isBlocked={card.isBlocked}
                               labels={card.labelPublicIds.flatMap(
                                 (id) => labelsById.get(id) ?? [],
                               )}

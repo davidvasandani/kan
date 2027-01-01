@@ -39,6 +39,7 @@ const activityBase = {
   fromIndex: z.number().nullable(),
   toIndex: z.number().nullable(),
   fromTitle: z.string().nullable(),
+  relatedCardTicket: z.string().nullable(),
   toTitle: z.string().nullable(),
   fromDescription: z.string().nullable(),
   toDescription: z.string().nullable(),
@@ -185,6 +186,29 @@ export const DuplicateCardSchema = z.object({
 
 export class DuplicateCardDto extends createZodDto(DuplicateCardSchema) {}
 
+const CardReferenceSchema = z.object({
+  publicId: z.string(),
+  title: z.string(),
+  cardNumber: z.number().nullable(),
+  done: z.boolean().describe("Whether the card is in Done."),
+});
+
+export const SearchCardBlockersSchema = z.object({
+  query: z
+    .string()
+    .trim()
+    .min(1)
+    .max(2000)
+    .describe("Card title or exact ticket ID on this board."),
+});
+export class SearchCardBlockersDto extends createZodDto(
+  SearchCardBlockersSchema,
+) {}
+
+export class BlockerCandidatesDto extends createZodDto(
+  z.array(CardReferenceSchema),
+) {}
+
 export const CardDetailSchema = z.object({
   publicId: z.string(),
   title: z.string(),
@@ -194,6 +218,13 @@ export const CardDetailSchema = z.object({
   dueDate: isoDate.nullable(),
   createdBy: z.string().nullable(),
   archivedAt: isoDate.nullable(),
+  blockedBy: z
+    .array(CardReferenceSchema)
+    .describe("Cards this card waits for."),
+  blocks: z
+    .array(CardReferenceSchema)
+    .describe("Cards that wait for this card."),
+  isBlocked: z.boolean().describe("Whether any blocker is unfinished."),
   labels: z.array(labelSchema),
   attachments: z.array(
     z.object({
