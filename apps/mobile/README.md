@@ -10,6 +10,21 @@ The Kan app for iOS and Android, built with Expo. It talks to any Kan server (Ka
    - **iOS Simulator:** press `i`. Start with `EXPO_PUBLIC_KAN_SERVER=http://localhost:3000` to use your local Kan instead of kan.bn, or pick it under "Use a different server".
    - **A phone:** scan the QR code with Expo Go, and use `http://<your computer's LAN IP>:3000` as the server.
 
+## Share to Kan on iOS
+
+Share a web link or selected text and choose **Kan** in the iOS share sheet.
+Tap **Save Draft**, then open Kan and go to **Boards**. Tap the draft to edit
+the title and description. Choose a board and list, then tap **Create card**.
+Closing the sheet keeps the original share. Use **Discard draft** to delete it.
+
+Drafts stay on the device and anyone using Kan there can review them, even
+after switching accounts. The extension requires a native build. Run Expo
+prebuild and install the iOS pods to generate the target. For device builds
+sign the extension with the app's bundle ID followed by `.share`.
+
+<img src="docs/share-preview.png" width="310" alt="A link preview with Save Draft in the Kan share extension" />
+<img src="docs/share-review.png" width="310" alt="Reviewing a shared link for the Ideas list in Weekend plans" />
+
 ## Moving cards on iOS
 
 If you can edit cards, hold a card until it lifts. As you drag, nearby
