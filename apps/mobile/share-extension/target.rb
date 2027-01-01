@@ -15,6 +15,11 @@ unless share
   # Embed before scripts that read the finished app to avoid a build cycle.
   app.build_phases.move(embed, 0)
 end
+# The local KanShare pod also compiles this helper when reading saved drafts.
+summary = '../modules/kan-share/ios/ShareLinkSummary.swift'
+unless share.source_build_phase.files_references.any? { |file| file.path == summary }
+  share.add_file_references([project.main_group.new_file(summary)])
+end
 share.build_configurations.each do |config|
   host = app.build_configurations.find { |c| c.name == config.name }
   config.build_settings.merge!(

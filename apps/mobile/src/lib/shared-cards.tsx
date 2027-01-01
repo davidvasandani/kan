@@ -27,6 +27,8 @@ import { useCurrentWorkspace } from "./workspace";
 interface Draft {
   id: string;
   text: string;
+  title?: string;
+  host?: string;
   posted: boolean;
 }
 
@@ -71,8 +73,11 @@ export function SharedCards() {
           onPress={() => select(draft)}
         >
           <Text style={styles.tileName} numberOfLines={2}>
-            {draft.text}
+            {draft.title ?? draft.text}
           </Text>
+          {draft.host && draft.host !== draft.title && (
+            <Text style={styles.tileMeta}>{draft.host}</Text>
+          )}
           <Text style={styles.tileMeta}>
             {draft.posted
               ? "Card created · Remove draft"
@@ -110,7 +115,9 @@ function Review({
   const { colors, styles } = useTheme();
   const { server } = useSession();
   const client = useQueryClient();
-  const [title, setTitle] = useState(() => shareTitle(draft.text));
+  const [title, setTitle] = useState(
+    () => draft.title ?? shareTitle(draft.text),
+  );
   const [text, setText] = useState(draft.text);
   const [boardId, setBoard] = useState("");
   const [listId, setList] = useState("");
