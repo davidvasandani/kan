@@ -30,6 +30,7 @@ import {
   scrollOffset,
 } from "./card-drop";
 import { cardMutationOptions } from "./card-edits";
+import { listMove, listSlot } from "./list-drop";
 
 type List = BoardDetailDtoOutput["lists"][number];
 type Card = List["cards"][number];
@@ -37,15 +38,18 @@ interface Point {
   x: number;
   y: number;
 }
-interface Lift extends Point {
-  card: Card;
-  lists: List[];
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  origin: Drop;
-}
+type Lift = Point &
+  (
+    | { card: Card }
+    | { list: List; bodyHeight: number; visible: { card: Card; top: number }[] }
+  ) & {
+    lists: List[];
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    origin: Drop;
+  };
 
 function useMoveCard(boardId: string) {
   const client = useQueryClient();
@@ -97,14 +101,23 @@ function useMoveCard(boardId: string) {
   return { isPending, mutate };
 }
 
-export function useCardDrag(
+export function useBoardDrag(
   boardId: string,
   lists: List[] | undefined,
-  canEdit: boolean,
+  canEditCards: boolean,
+  canEditLists: boolean,
+  moveList: {
+    isPending: boolean;
+    mutate: (change: NonNullable<ReturnType<typeof listMove>>) => void;
+  },
   columnStride: number,
 ) {
   const move = useMoveCard(boardId);
-  const enabled = Platform.OS === "ios" && canEdit && !move.isPending;
+  const saving = move.isPending || moveList.isPending;
+  const canMoveLists = canEditLists && (lists?.length ?? 0) > 1;
+  const enabled =
+    Platform.OS === "ios" && (canEditCards || canMoveLists) && !saving;
+  const handles = useRef(new Map<string, ComponentRef<typeof View>>());
   const scroller = useRef<FlatList<List>>(null);
   const columns = useRef(new Map<string, FlatList<Card>>());
   const containers = useRef(new Map<string, ComponentRef<typeof View>>());
@@ -128,12 +141,57 @@ export function useCardDrag(
     setSlot(next);
   }
 
-  function cardAt(x: number, y: number): Lift | undefined {
+  function sourceAt(x: number, y: number, capture = false): Lift | undefined {
     const board = scroller.current
       ?.getNativeScrollRef()
       ?.getBoundingClientRect();
     if (!board || !lists || !enabled) return;
-    for (const list of lists) {
+    for (const [index, list] of lists.entries()) {
+      const handle =
+        canMoveLists &&
+        handles.current.get(list.publicId)?.getBoundingClientRect();
+      if (
+        handle &&
+        x >= handle.left &&
+        x <= handle.right &&
+        y >= handle.top &&
+        y <= handle.bottom
+      ) {
+        const rect = containers.current
+          .get(list.publicId)
+          ?.getBoundingClientRect();
+        const body = columns.current
+          .get(list.publicId)
+          ?.getNativeScrollRef()
+          ?.getBoundingClientRect();
+        if (!rect || !body) return;
+        // A new FlatList has no measurements for a deep scroll position.
+        // Freeze the visible rows at lift time, including partial rows.
+        const visible: { card: Card; top: number }[] = [];
+        if (capture) {
+          for (const card of list.cards) {
+            const row = rows.current
+              .get(card.publicId)
+              ?.getBoundingClientRect();
+            if (row && row.bottom > body.top && row.top < body.bottom)
+              visible.push({ card, top: row.top - body.top });
+          }
+        }
+        return {
+          list,
+          lists,
+          x,
+          y,
+          left: rect.left - board.left,
+          top: rect.top - board.top,
+          width: rect.width,
+          height: rect.height,
+          bodyHeight: body.height,
+          visible,
+          origin: { listPublicId: list.publicId, index },
+        };
+      }
+      if (!canEditCards) continue;
       const body = columns.current
         .get(list.publicId)
         ?.getNativeScrollRef()
@@ -173,13 +231,13 @@ export function useCardDrag(
 
   function checkTouch(tag: number, x: number, y: number) {
     // Release text selection and scrolling before the hold timer fires.
-    if (!cardAt(x, y)) GestureStateManager.fail(tag);
+    if (!sourceAt(x, y)) GestureStateManager.fail(tag);
   }
 
   function start(x: number, y: number) {
-    const source = cardAt(x, y);
+    const source = sourceAt(x, y, true);
     if (!source) return;
-    suppressPress.current = source.card.publicId;
+    if ("card" in source) suppressPress.current = source.card.publicId;
     active.current = source;
     preview(source.origin);
     setLift(source);
@@ -191,6 +249,7 @@ export function useCardDrag(
     (source: Lift, { x, y }: Point, step: number) => {
       const horizontal = scroller.current?.getNativeScrollRef();
       if (!horizontal || source.lists !== lists || !enabled) return;
+      if ("list" in source ? !canMoveLists : !canEditCards) return;
       const board = horizontal.getBoundingClientRect();
       if (
         x < board.left ||
@@ -207,6 +266,23 @@ export function useCardDrag(
       );
       if (offsetX !== undefined) {
         horizontal.scrollTo({ x: offsetX, animated: false });
+      }
+      if ("list" in source) {
+        const index = listSlot(
+          x - board.left,
+          horizontal.scrollLeft,
+          columnStride,
+          lists.length,
+        );
+        if (index === undefined) return;
+        return {
+          listPublicId: source.list.publicId,
+          index,
+          left:
+            index * columnStride +
+            (columnStride - source.width) / 2 -
+            horizontal.scrollLeft,
+        };
       }
       for (const list of lists) {
         const column = columns.current.get(list.publicId);
@@ -247,7 +323,7 @@ export function useCardDrag(
         };
       }
     },
-    [enabled, lists, columnStride],
+    [enabled, lists, columnStride, canMoveLists, canEditCards],
   );
 
   useEffect(() => {
@@ -279,17 +355,26 @@ export function useCardDrag(
     preview(null);
     setLift(null);
     if (!source || !drop) return;
-    const change = placeCard(source.lists, source.card.publicId, drop);
-    if (!change) return;
-    move.mutate(change);
+    if ("list" in source) {
+      const change = listMove(source.lists, source.origin.index, drop.index);
+      if (!change) return;
+      moveList.mutate(change);
+    } else {
+      const change = placeCard(source.lists, source.card.publicId, drop);
+      if (!change) return;
+      move.mutate(change);
+    }
     const view = scroller.current?.getNativeScrollRef();
     if (
       view &&
       (drop.left < 0 || drop.left + source.width > view.clientWidth)
     ) {
-      const index = source.lists.findIndex(
-        (list) => list.publicId === drop.listPublicId,
-      );
+      const index =
+        "list" in source
+          ? drop.index
+          : source.lists.findIndex(
+              (list) => list.publicId === drop.listPublicId,
+            );
       view.scrollTo({
         x: Math.min(index * columnStride, view.scrollWidth - view.clientWidth),
         animated: true,
@@ -297,7 +382,7 @@ export function useCardDrag(
     }
   }
 
-  // The recognizer outlives virtualized source cells. The floating card
+  // The recognizer outlives virtualized source cells. The floating preview
   // tracks the finger on the UI thread without a React render per update.
   const gesture = usePanGesture({
     enabled,
@@ -342,15 +427,21 @@ export function useCardDrag(
 
   return {
     scroller,
-    saving: move.isPending,
+    saving,
     gesture,
     lift,
+    cardLift: lift && "card" in lift ? lift : null,
+    listLift: lift && "list" in lift ? lift : null,
     previewStyle,
     slot,
     wasDrag: (id: string) => suppressPress.current === id,
     registerList(id: string, list: FlatList<Card> | null) {
       if (list) columns.current.set(id, list);
       else columns.current.delete(id);
+    },
+    registerHandle(id: string, node: ComponentRef<typeof View> | null) {
+      if (node) handles.current.set(id, node);
+      else handles.current.delete(id);
     },
     registerContainer(id: string, node: ComponentRef<typeof View> | null) {
       if (node) containers.current.set(id, node);

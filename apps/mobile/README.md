@@ -20,6 +20,17 @@ card to open its details and change its list there.
 
 <img src="docs/card-drag.png" width="402" alt="A lifted card and the space between its new neighbours on the iOS board" />
 
+## Moving and renaming lists
+
+On iOS, hold the list name or card count until the list lifts. Drag it left
+or right and release it in the opening. Hold near an edge to reach lists
+off screen. The cards move with their list.
+
+To edit a list name on iOS or Android, open the list’s **…** menu and
+choose **Rename**. Both actions require permission to edit lists.
+
+<img src="docs/list-drag.png" width="402" alt="The Ideas list and its three cards lifted to the right of Waiting on iOS" />
+
 ## How it connects
 
 - The app signs in to kan.bn by default. Self-hosters switch server from "Use a different server" under the sign-in options; the choice is stored on the device. The app calls `<server>/api/v1` and `<server>/api/auth`.

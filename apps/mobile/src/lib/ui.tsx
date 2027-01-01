@@ -792,6 +792,8 @@ export const formatDate = (date: Date) =>
 export function InlineInput({
   ref,
   multiline = true,
+  autoFocus,
+  onFinish,
   value,
   label,
   style,
@@ -801,6 +803,8 @@ export function InlineInput({
 }: {
   ref?: Ref<ComponentRef<typeof TextInput>>;
   multiline?: boolean;
+  autoFocus?: boolean;
+  onFinish?: () => void;
   value: string;
   label: string;
   maxLength: number;
@@ -825,19 +829,21 @@ export function InlineInput({
   return (
     <TextInput
       ref={ref}
+      autoFocus={autoFocus}
       accessibilityLabel={label}
       style={[{ padding: 0 }, style]}
       value={draft ?? value}
       onFocus={() => setDraft(value)}
       onChangeText={(text) => setDraft(text.replace(/\s*\n\s*/g, " "))}
-      onEndEditing={() => {
-        // Can fire again after the draft is cleared; that's not an edit.
+      onEndEditing={({ nativeEvent }) => {
+        // Done can arrive in the same batch as the final keystroke.
         if (draft === null) return;
-        const next = draft.trim();
+        const next = nativeEvent.text.replace(/\s*\n\s*/g, " ").trim();
         latest.current.draft = null;
         setDraft(null);
         if (!next) onEmpty?.();
         else if (next !== value) onSave(next);
+        onFinish?.();
       }}
       multiline={multiline}
       submitBehavior="blurAndSubmit"
