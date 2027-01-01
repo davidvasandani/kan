@@ -2,11 +2,15 @@ import type { ComponentRef } from "react";
 import { Button as SwiftButton } from "@expo/ui/swift-ui";
 import Feather from "@expo/vector-icons/Feather";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { isBefore, startOfDay } from "date-fns";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
   Alert,
   FlatList,
@@ -43,6 +47,7 @@ import {
   useGetMyPermissions,
 } from "@kan/api-client/hooks";
 
+import type { listMove } from "~/lib/list-drop";
 import { CARD_GAP, columnLayout, rowOffset } from "~/lib/card-drop";
 import { NativeMenu } from "~/lib/native-menu";
 import { useSession } from "~/lib/session";
@@ -55,7 +60,7 @@ import {
   usePullToRefresh,
   useTheme,
 } from "~/lib/ui";
-import { useCardDrag } from "~/lib/use-card-drag";
+import { useBoardDrag } from "~/lib/use-board-drag";
 import { useCurrentWorkspace } from "~/lib/workspace";
 
 type Board = BoardDetailDtoOutput;
@@ -97,10 +102,12 @@ export default function BoardScreen() {
   const pull = usePullToRefresh(refetch);
   const lists = useListEdits(boardPublicId);
   const canAddList = permissions.includes("list:create");
-  const drag = useCardDrag(
+  const drag = useBoardDrag(
     boardPublicId,
     board?.lists,
     permissions.includes("card:edit"),
+    permissions.includes("list:edit"),
+    lists.move,
     COLUMN_WIDTH + GAP,
   );
   const { scroller, lift } = drag;
@@ -164,9 +171,10 @@ export default function BoardScreen() {
           />
         ) : undefined
       }
-      renderItem={({ item: list }) =>
+      renderItem={({ item: list, index }) =>
         board ? (
           <Column
+            index={index}
             list={list}
             board={board}
             height={columnHeight}
@@ -263,7 +271,21 @@ export default function BoardScreen() {
                       drag.previewStyle,
                     ]}
                   >
-                    <CardItem card={lift.card} board={board} />
+                    {"card" in lift ? (
+                      <CardItem card={lift.card} board={board} />
+                    ) : (
+                      <Column
+                        list={lift.list}
+                        board={board}
+                        height={columnHeight}
+                        permissions={permissions}
+                        edits={lists}
+                        pull={pull}
+                        drag={drag}
+                        preview={lift}
+                        index={lift.origin.index}
+                      />
+                    )}
                   </Animated.View>
                 </View>
               )}
@@ -290,6 +312,20 @@ function useListEdits(boardPublicId: string) {
     );
   };
   const refresh = () => queryClient.invalidateQueries({ queryKey: boardKey });
+  const mutationKey = ["move-list", boardPublicId];
+  const isPending = useIsMutating({ mutationKey }) > 0;
+  const move = useMutation({
+    mutationKey,
+    mutationFn: (change: NonNullable<ReturnType<typeof listMove>>) =>
+      updateList(change.publicId, change.data),
+    onMutate: (change) => patch((lists) => change.apply(lists)),
+    onSuccess: (_, change) => patch((lists) => change.apply(lists)),
+    onError: (error: Error, change) => {
+      patch((lists) => change.apply(lists, true));
+      Alert.alert("Couldn't move the list", error.message);
+    },
+    onSettled: refresh,
+  });
   return {
     add: useMutation({
       mutationFn: (name: string) => createList({ name, boardPublicId }),
@@ -297,6 +333,7 @@ function useListEdits(boardPublicId: string) {
       onError: (error: Error) =>
         Alert.alert("Couldn't create the list", error.message),
     }),
+    move: { mutate: move.mutate, isPending },
     rename: useMutation({
       mutationFn: ({ publicId, name }: { publicId: string; name: string }) =>
         updateList(publicId, { name }),
@@ -320,6 +357,8 @@ function useListEdits(boardPublicId: string) {
 }
 
 function Column({
+  index,
+  preview,
   list,
   board,
   height,
@@ -328,17 +367,34 @@ function Column({
   pull,
   drag,
 }: {
+  index: number;
+  preview?: NonNullable<ReturnType<typeof useBoardDrag>["listLift"]>;
   list: List;
   board: Board;
   height: number;
   permissions: string[];
   edits: ReturnType<typeof useListEdits>;
   pull: ReturnType<typeof usePullToRefresh>;
-  drag: ReturnType<typeof useCardDrag>;
+  drag: ReturnType<typeof useBoardDrag>;
 }) {
   const { colors, styles } = useTheme();
-  const title = useRef<ComponentRef<typeof TextInput>>(null);
-  const layout = columnLayout(list.publicId, drag.lift, drag.slot);
+  const [editing, setEditing] = useState(false);
+  const { listLift, cardLift, slot } = drag;
+  const shifting = !!listLift && !preview;
+  const offset =
+    listLift && slot
+      ? rowOffset(index, {
+          source: listLift.origin.index,
+          slot: slot.index,
+          stride: COLUMN_WIDTH + GAP,
+        })
+      : 0;
+  const slide = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: shifting ? withTiming(offset, { duration: 150 }) : 0 },
+    ],
+  }));
+  const layout = columnLayout(list.publicId, cardLift, cardLift ? slot : null);
   // Transforms leave FlatList's content size unchanged. Reserve room for
   // the displaced last row when a different list receives the card.
   const extra =
@@ -354,7 +410,7 @@ function Column({
       pathname: "/boards/[boardPublicId]/new-card",
       params: { boardPublicId: board.publicId, listPublicId: list.publicId },
     });
-  const rename = () => title.current?.focus();
+  const rename = () => setEditing(true);
   const confirmDelete = () => {
     // Ends a rename first, so it isn't saved to the deleted list.
     Keyboard.dismiss();
@@ -421,29 +477,58 @@ function Column({
   );
 
   return (
-    <View
-      ref={(node) => drag.registerContainer(list.publicId, node)}
-      style={[styles.column, { width: COLUMN_WIDTH, maxHeight: height }]}
+    <Animated.View
+      ref={
+        preview
+          ? undefined
+          : (node: ComponentRef<typeof View> | null) =>
+              drag.registerContainer(list.publicId, node)
+      }
+      style={[
+        styles.column,
+        {
+          width: COLUMN_WIDTH,
+          maxHeight: height,
+          opacity: shifting && listLift.list.publicId === list.publicId ? 0 : 1,
+        },
+        slide,
+      ]}
     >
       <View style={styles.columnHeader}>
-        {canEdit ? (
-          <InlineInput
-            ref={title}
-            multiline={false}
-            value={list.name}
-            label="List name"
-            maxLength={255}
-            style={styles.columnTitle}
-            onSave={(name) =>
-              edits.rename.mutate({ publicId: list.publicId, name })
-            }
-          />
-        ) : (
-          <Text style={styles.columnTitle} numberOfLines={1}>
-            {list.name}
-          </Text>
-        )}
-        <Text style={styles.count}>{list.cards.length}</Text>
+        <View
+          ref={
+            !preview && canEdit && !editing
+              ? (node) => drag.registerHandle(list.publicId, node)
+              : undefined
+          }
+          style={{
+            flex: 1,
+            flexDirection: "row",
+            alignItems: "center",
+            minHeight: 24,
+            marginRight: 8,
+          }}
+        >
+          {canEdit && editing ? (
+            <InlineInput
+              autoFocus
+              onFinish={() => setEditing(false)}
+              multiline={false}
+              value={list.name}
+              label="List name"
+              maxLength={255}
+              style={styles.columnTitle}
+              onSave={(name) =>
+                edits.rename.mutate({ publicId: list.publicId, name })
+              }
+            />
+          ) : (
+            <Text style={styles.columnTitle} numberOfLines={1}>
+              {list.name}
+            </Text>
+          )}
+          <Text style={styles.count}>{list.cards.length}</Text>
+        </View>
         {canCreate && (
           <Pressable
             accessibilityRole="button"
@@ -460,37 +545,50 @@ function Column({
         )}
         {menu}
       </View>
-      <FlatList
-        style={{ flexGrow: 0, flexShrink: 1 }}
-        ref={(node) => drag.registerList(list.publicId, node)}
-        scrollEnabled={!drag.lift}
-        data={list.cards}
-        ListEmptyComponent={
-          drag.lift ? (
+      {preview ? (
+        <View style={{ height: preview.bodyHeight, overflow: "hidden" }}>
+          {preview.visible.map(({ card, top }) => (
             <View
-              style={{
-                height: drag.lift.height,
-                marginRight: 4,
-                borderRadius: 8,
-                borderWidth: 1,
-                borderStyle: "dashed",
-                borderColor: colors.muted,
-              }}
+              key={card.publicId}
+              style={{ position: "absolute", top, left: 0, right: 4 }}
+            >
+              <CardItem card={card} board={board} />
+            </View>
+          ))}
+        </View>
+      ) : (
+        <FlatList
+          style={{ flexGrow: 0, flexShrink: 1 }}
+          ref={(node) => drag.registerList(list.publicId, node)}
+          scrollEnabled={!drag.lift}
+          data={list.cards}
+          ListEmptyComponent={
+            cardLift ? (
+              <View
+                style={{
+                  height: cardLift.height,
+                  marginRight: 4,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderStyle: "dashed",
+                  borderColor: colors.muted,
+                }}
+              />
+            ) : undefined
+          }
+          keyExtractor={(card) => card.publicId}
+          contentContainerStyle={{ gap: CARD_GAP, paddingBottom: 4 + extra }}
+          refreshControl={<RefreshControl {...pull} />}
+          renderItem={({ item, index }) => (
+            <CardRow
+              card={item}
+              board={board}
+              drag={drag}
+              offset={rowOffset(index, layout)}
             />
-          ) : undefined
-        }
-        keyExtractor={(card) => card.publicId}
-        contentContainerStyle={{ gap: CARD_GAP, paddingBottom: 4 + extra }}
-        refreshControl={<RefreshControl {...pull} />}
-        renderItem={({ item, index }) => (
-          <CardRow
-            card={item}
-            board={board}
-            drag={drag}
-            offset={rowOffset(index, layout)}
-          />
-        )}
-      />
+          )}
+        />
+      )}
       {canCreate && (
         <Pressable
           accessibilityRole="button"
@@ -504,7 +602,7 @@ function Column({
           <Text style={styles.addCardText}>Add card</Text>
         </Pressable>
       )}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -551,10 +649,10 @@ function CardRow({
 }: {
   card: Card;
   board: Board;
-  drag: ReturnType<typeof useCardDrag>;
+  drag: ReturnType<typeof useBoardDrag>;
   offset: number;
 }) {
-  const dragging = !!drag.lift;
+  const dragging = !!drag.cardLift;
   const slide = useAnimatedStyle(() => ({
     transform: [
       { translateY: dragging ? withTiming(offset, { duration: 150 }) : 0 },
@@ -566,7 +664,7 @@ function CardRow({
       ref={(node) => drag.registerCard(card.publicId, node)}
       style={{
         marginRight: 4,
-        opacity: drag.lift?.card.publicId === card.publicId ? 0 : 1,
+        opacity: drag.cardLift?.card.publicId === card.publicId ? 0 : 1,
       }}
     >
       <Animated.View style={slide}>
@@ -584,7 +682,7 @@ function CardItem({
 }: {
   card: Card;
   board: Board;
-  drag?: ReturnType<typeof useCardDrag>;
+  drag?: ReturnType<typeof useBoardDrag>;
 }) {
   const { colors, styles } = useTheme();
   const labels = board.labels.filter((l) =>
