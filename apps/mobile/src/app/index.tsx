@@ -11,6 +11,7 @@ import {
 
 import { useGetBoards, useGetMyPermissions } from "@kan/api-client/hooks";
 
+import { SharedCards } from "~/lib/shared-cards";
 import {
   Button,
   LabelDot,
@@ -98,6 +99,9 @@ export default function BoardsScreen() {
         data={boards.data?.data.results ?? []}
         keyExtractor={(board) => board.publicId}
         {...pull}
+        ListHeaderComponent={
+          Platform.OS === "ios" ? <SharedCards /> : undefined
+        }
         ListEmptyComponent={
           <View style={{ gap: 12 }}>
             <Text style={styles.empty}>

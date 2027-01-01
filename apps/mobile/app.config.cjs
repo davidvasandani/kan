@@ -1,6 +1,6 @@
-const { withEntitlementsPlist } = require("expo/config-plugins");
+const { withEntitlementsPlist, withPodfile } = require("expo/config-plugins");
 
-module.exports = ({ config }) => {
+const configureApp = (config) => {
   const buildNumber = process.env.KAN_IOS_INTERNAL_BUILD_NUMBER;
   if (!buildNumber) return config;
   if (!/^[1-9][0-9]*$/.test(buildNumber)) {
@@ -32,4 +32,22 @@ module.exports = ({ config }) => {
       return nativeConfig;
     },
   );
+};
+
+// The app's existing private group must stay first for SecureStore writes.
+module.exports = ({ config }) => {
+  const app = configureApp(config);
+  const group = "$(AppIdentifierPrefix)" + app.ios.bundleIdentifier;
+  app.ios.infoPlist = { ...app.ios.infoPlist, KanShareGroup: group + ".share" };
+  app.ios.entitlements = {
+    ...app.ios.entitlements,
+    "keychain-access-groups": [group, group + ".share"],
+  };
+  return withPodfile(app, (mod) => {
+    const hook = 'load File.join(__dir__, "../share-extension/target.rb")';
+    if (!mod.modResults.contents.includes(hook)) {
+      mod.modResults.contents += "\n" + hook + "\n";
+    }
+    return mod;
+  });
 };
