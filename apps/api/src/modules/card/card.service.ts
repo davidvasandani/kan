@@ -1,11 +1,16 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
   UnauthorizedException,
 } from "@nestjs/common";
 
+import type {
+  WebhookDetails,
+  WebhookEventType,
+} from "@kan/server/utils/webhook";
 import * as cardDependencyRepo from "@kan/db/repository/card-dependency.repo";
 import * as cardRepo from "@kan/db/repository/card.repo";
 import { CardLabelBoardError } from "@kan/db/repository/card.repo";
@@ -44,6 +49,72 @@ import { db } from "../../common/session.util.js";
 import { toJson } from "../../common/to-json.util.js";
 
 const log = createLogger("card");
+
+type CardSnapshot = NonNullable<
+  Awaited<ReturnType<typeof cardRepo.getByPublicId>>
+>;
+interface WebhookBoard {
+  workspaceId: number;
+  boardId: number;
+  boardPublicId: string;
+  boardName: string;
+}
+
+function activeLabels(card: CardSnapshot, boardId: number) {
+  return card.labels
+    .filter(({ label }) => !label.deletedAt && label.boardId === boardId)
+    .map(({ label }) => label.publicId);
+}
+
+// Read the routing snapshot in the same transaction as the mutation.
+// A concurrent label change must not redirect comment contents. Only
+// dispatch after the mutation and its activity record have committed.
+async function withCardSnapshot<T>(
+  publicId: string,
+  mutate: (tx: typeof db) => Promise<T>,
+  {
+    boardId,
+    lockActivity = false,
+  }: { boardId: number; lockActivity?: boolean },
+) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await db.transaction(
+        async (tx) => {
+          const client = tx as unknown as typeof db;
+          // Label and comment writes share a card lock. Card edits take
+          // it via UPDATE, after any list lock needed for positioning.
+          if (
+            lockActivity &&
+            !(await cardRepo.lockForActivity(client, publicId, boardId))
+          )
+            throw new NotFoundException("Card no longer on this board");
+          const result = await mutate(client);
+          const snapshot = result
+            ? await cardRepo.getByPublicId(client, publicId)
+            : undefined;
+          if (result && snapshot?.list.boardId !== boardId)
+            throw new ConflictException("Card moved. Refresh and try again.");
+          return { result, snapshot };
+        },
+        // Fresh visibility after waiting for a card or list lock.
+        { isolationLevel: "read committed" },
+      );
+    } catch (error) {
+      // PostgreSQL can abort a concurrent write even with ON CONFLICT DO
+      // NOTHING. Drizzle wraps driver errors in a query error.
+      const cause = error instanceof Error ? (error.cause ?? error) : error;
+      if (
+        attempt >= 3 ||
+        !cause ||
+        typeof cause !== "object" ||
+        !("code" in cause) ||
+        (cause.code !== "40001" && cause.code !== "40P01")
+      )
+        throw error;
+    }
+  }
+}
 
 const withoutEmail = <T extends { email?: unknown }>({
   email: _email,
@@ -88,6 +159,43 @@ const dependencyErrorAs400 = (error: unknown): never => {
   }
   throw error;
 };
+
+// Recheck labels in the same transaction as creation, so a concurrent
+// deletion cannot leave an unlabelled card behind or route it to that label.
+async function createWithLabels(
+  input: Parameters<typeof cardRepo.create>[1],
+  labels: { id: number }[],
+) {
+  if (!labels.length) return cardRepo.create(db, input);
+  return db.transaction(async (tx) => {
+    const client = tx as unknown as typeof db;
+    const card = await cardRepo.create(client, input);
+    const linked = await cardRepo
+      .bulkCreateCardLabelRelationships(
+        client,
+        labels.map(({ id }) => ({ cardId: card.id, labelId: id })),
+      )
+      .catch((error: unknown) => {
+        if (error instanceof CardLabelBoardError)
+          throw new BadRequestException(
+            "A label is no longer available on this board",
+          );
+        throw error;
+      });
+    if (linked.length !== labels.length)
+      throw new InternalServerErrorException("Failed to assign card labels");
+    await cardActivityRepo.bulkCreate(
+      client,
+      linked.map(({ cardId, labelId }) => ({
+        type: "card.updated.label.added" as const,
+        cardId,
+        labelId,
+        createdBy: input.createdBy,
+      })),
+    );
+    return card;
+  });
+}
 
 @Injectable()
 export class CardService {
@@ -183,46 +291,20 @@ export class CardService {
       description ?? "",
     );
 
-    const newCard = await cardRepo.create(db, {
-      title: input.title,
-      description,
-      createdBy: userId,
-      listId: list.id,
-      workspaceId: list.workspaceId,
-      position: input.position,
-      dueDate: input.dueDate ?? null,
-    });
+    const newCard = await createWithLabels(
+      {
+        title: input.title,
+        description,
+        createdBy: userId,
+        listId: list.id,
+        workspaceId: list.workspaceId,
+        position: input.position,
+        dueDate: input.dueDate ?? null,
+      },
+      labelsToLink,
+    );
 
     const newCardId = newCard.id;
-
-    if (!newCardId)
-      throw new InternalServerErrorException(`Failed to create card`);
-
-    if (newCardId && labelsToLink.length) {
-      const labelsInsert = labelsToLink.map((label) => ({
-        cardId: newCardId,
-        labelId: label.id,
-      }));
-
-      const cardLabels = await cardRepo.bulkCreateCardLabelRelationships(
-        db,
-        labelsInsert,
-      );
-
-      if (!cardLabels.length)
-        throw new InternalServerErrorException(
-          `Failed to create card label relationships`,
-        );
-
-      const cardActivitesInsert = cardLabels.map((cardLabel) => ({
-        type: "card.updated.label.added" as const,
-        cardId: cardLabel.cardId,
-        labelId: cardLabel.labelId,
-        createdBy: userId,
-      }));
-
-      await cardActivityRepo.bulkCreate(db, cardActivitesInsert);
-    }
 
     if (newCardId && members.length) {
       const membersInsert = members.map((member) => ({
@@ -261,33 +343,53 @@ export class CardService {
       });
     }
 
-    // Fire webhooks (non-blocking)
-    sendWebhooksForWorkspace(
-      db,
-      list.workspaceId,
-      createCardWebhookPayload(
-        "card.created",
-        {
-          publicId: newCard.publicId,
-          title: input.title,
-          description: input.description,
-          dueDate: input.dueDate ?? null,
-          listPublicId: list.publicId,
-        },
-        {
-          boardPublicId: list.boardPublicId,
-          boardName: list.boardName,
-          listName: list.name,
-          user: { id: userId, name: input.userName },
-        },
-      ),
-    ).catch((error) => {
-      log.error({ err: error }, "Webhook delivery failed");
-    });
+    this.sendCreationWebhooks(
+      list,
+      {
+        publicId: newCard.publicId,
+        title: input.title,
+        description: input.description,
+        dueDate: input.dueDate,
+      },
+      labelsToLink,
+      input,
+    );
 
     publishBoardChange(list.boardId, newCard.publicId);
 
     return this.byId({ cardPublicId: newCard.publicId, userId });
+  }
+
+  private sendCreationWebhooks(
+    list: WebhookBoard & { publicId: string; name: string },
+    card: {
+      publicId: string;
+      title: string;
+      description?: string | null;
+      dueDate?: Date | null;
+    },
+    labels: { publicId: string; name: string }[],
+    user: { userId: string; userName?: string },
+  ) {
+    const context = {
+      boardPublicId: list.boardPublicId,
+      boardName: list.boardName,
+      listName: list.name,
+      user: { id: user.userId, name: user.userName ?? null },
+    };
+    const snapshot = { ...card, listPublicId: list.publicId };
+    void sendWebhooksForWorkspace(
+      db,
+      list.workspaceId,
+      createCardWebhookPayload("card.created", snapshot, context),
+      labels.map((label) => label.publicId),
+      labels.map(({ publicId, name }) =>
+        createCardWebhookPayload("card.label.added", snapshot, {
+          ...context,
+          label: { publicId, name },
+        }),
+      ),
+    );
   }
 
   async addComment(input: {
@@ -315,22 +417,30 @@ export class CardService {
 
     await assertNoNewPausedMentions(db, card.workspaceId, null, input.comment);
 
-    const newComment = await cardCommentRepo.create(db, {
-      comment: input.comment,
-      createdBy: userId,
-      cardId: card.id,
-    });
+    const { result: newComment, snapshot } = await withCardSnapshot(
+      input.cardPublicId,
+      async (tx) => {
+        const newComment = await cardCommentRepo.create(tx, {
+          comment: input.comment,
+          createdBy: userId,
+          cardId: card.id,
+        });
 
-    if (!newComment?.id)
-      throw new InternalServerErrorException(`Failed to create comment`);
+        if (!newComment?.id)
+          throw new InternalServerErrorException(`Failed to create comment`);
 
-    await cardActivityRepo.create(db, {
-      type: "card.updated.comment.added" as const,
-      cardId: card.id,
-      commentId: newComment.id,
-      toComment: newComment.comment,
-      createdBy: userId,
-    });
+        await cardActivityRepo.create(tx, {
+          type: "card.updated.comment.added" as const,
+          cardId: card.id,
+          commentId: newComment.id,
+          toComment: newComment.comment,
+          createdBy: userId,
+        });
+
+        return newComment;
+      },
+      { boardId: card.boardId, lockActivity: true },
+    );
 
     void sendMentionEmails({
       db: db,
@@ -341,6 +451,10 @@ export class CardService {
       commentId: newComment.id,
     });
 
+    if (snapshot)
+      this.sendCardWebhook("card.comment.created", card, snapshot, input, {
+        comment: { publicId: newComment.publicId, text: newComment.comment },
+      });
     publishBoardChange(card.boardId, input.cardPublicId);
 
     return this.getComment({ ...input, commentPublicId: newComment.publicId });
@@ -429,22 +543,32 @@ export class CardService {
       input.comment,
     );
 
-    const updatedComment = await cardCommentRepo.update(db, {
-      id: existingComment.id,
-      comment: input.comment,
-    });
+    const { result: updatedComment, snapshot } = await withCardSnapshot(
+      input.cardPublicId,
+      async (tx) => {
+        const updatedComment = await cardCommentRepo.update(tx, {
+          id: existingComment.id,
+          comment: input.comment,
+        });
 
-    if (!updatedComment?.id)
-      throw new InternalServerErrorException(`Failed to update comment`);
+        if (!updatedComment?.id)
+          throw new NotFoundException(
+            `Comment with public ID ${input.commentPublicId} not found`,
+          );
 
-    await cardActivityRepo.create(db, {
-      type: "card.updated.comment.updated" as const,
-      cardId: card.id,
-      commentId: updatedComment.id,
-      fromComment: existingComment.comment,
-      toComment: updatedComment.comment,
-      createdBy: userId,
-    });
+        await cardActivityRepo.create(tx, {
+          type: "card.updated.comment.updated" as const,
+          cardId: card.id,
+          commentId: updatedComment.id,
+          fromComment: existingComment.comment,
+          toComment: updatedComment.comment,
+          createdBy: userId,
+        });
+
+        return updatedComment;
+      },
+      { boardId: card.boardId, lockActivity: true },
+    );
 
     void sendMentionEmails({
       db: db,
@@ -455,6 +579,13 @@ export class CardService {
       commentId: updatedComment.id,
     });
 
+    if (snapshot)
+      this.sendCardWebhook("card.comment.updated", card, snapshot, input, {
+        comment: {
+          publicId: updatedComment.publicId,
+          text: updatedComment.comment,
+        },
+      });
     publishBoardChange(card.boardId, input.cardPublicId);
 
     return this.getComment(input);
@@ -499,22 +630,36 @@ export class CardService {
       type: card.boardType,
     });
 
-    const deletedComment = await cardCommentRepo.softDelete(db, {
-      commentId: existingComment.id,
-      deletedAt: new Date(),
-      deletedBy: userId,
-    });
+    const { snapshot } = await withCardSnapshot(
+      input.cardPublicId,
+      async (tx) => {
+        const deletedComment = await cardCommentRepo.softDelete(tx, {
+          commentId: existingComment.id,
+          deletedAt: new Date(),
+          deletedBy: userId,
+        });
 
-    if (!deletedComment)
-      throw new InternalServerErrorException(`Failed to delete comment`);
+        if (!deletedComment)
+          throw new NotFoundException(
+            `Comment with public ID ${input.commentPublicId} not found`,
+          );
 
-    await cardActivityRepo.create(db, {
-      type: "card.updated.comment.deleted" as const,
-      cardId: card.id,
-      commentId: existingComment.id,
-      createdBy: userId,
-    });
+        await cardActivityRepo.create(tx, {
+          type: "card.updated.comment.deleted" as const,
+          cardId: card.id,
+          commentId: existingComment.id,
+          createdBy: userId,
+        });
 
+        return deletedComment;
+      },
+      { boardId: card.boardId, lockActivity: true },
+    );
+
+    if (snapshot)
+      this.sendCardWebhook("card.comment.deleted", card, snapshot, input, {
+        comment: { publicId: input.commentPublicId },
+      });
     publishBoardChange(card.boardId, input.cardPublicId);
 
     return { publicId: input.commentPublicId };
@@ -579,20 +724,32 @@ export class CardService {
     return { success: true };
   }
 
-  private async cardAndLabel(input: {
-    cardPublicId: string;
-    labelPublicId: string;
-    userId: string;
-  }) {
+  private async cardAndLabel(
+    input: {
+      cardPublicId: string;
+      labelPublicId: string;
+      userId: string;
+    },
+    cleanup = false,
+  ) {
     const card = await this.editableCard(input.cardPublicId, input.userId);
-    const label = await labelRepo.getByPublicId(db, input.labelPublicId);
+    const label = await labelRepo.getByPublicId(
+      db,
+      input.labelPublicId,
+      cleanup ? card.id : undefined,
+    );
 
     if (!label)
       throw new NotFoundException(
         `Label with public ID ${input.labelPublicId} not found`,
       );
 
-    return { card, ids: { cardId: card.id, labelId: label.id } };
+    return {
+      card,
+      label: { publicId: label.publicId, name: label.name },
+      canNotify: !label.deletedAt && label.boardId === card.boardId,
+      ids: { cardId: card.id, labelId: label.id },
+    };
   }
 
   private async cardAndMember(input: {
@@ -621,26 +778,39 @@ export class CardService {
     labelPublicId: string;
     userId: string;
   }) {
-    const { card, ids } = await this.cardAndLabel(input);
+    const { card, label, ids } = await this.cardAndLabel(input);
 
-    // This path isn't pre-validated, so map the domain error to a 4xx, not a 500.
-    const added = await cardRepo
-      .createCardLabelRelationship(db, ids)
-      .catch((error: unknown) => {
-        if (error instanceof CardLabelBoardError)
-          throw error.violation === "board_mismatch"
-            ? new BadRequestException(error.message)
-            : new NotFoundException(error.message);
-        throw error;
-      });
+    const { result: added, snapshot } = await withCardSnapshot(
+      input.cardPublicId,
+      async (tx) => {
+        // This path isn't pre-validated, so map the domain error to a 4xx, not a 500.
+        const added = await cardRepo
+          .createCardLabelRelationship(tx, ids)
+          .catch((error: unknown) => {
+            if (error instanceof CardLabelBoardError)
+              throw error.violation === "board_mismatch"
+                ? new BadRequestException(error.message)
+                : new NotFoundException(error.message);
+            throw error;
+          });
 
+        if (added) {
+          await cardActivityRepo.create(tx, {
+            type: "card.updated.label.added" as const,
+            cardId: card.id,
+            labelId: ids.labelId,
+            createdBy: input.userId,
+          });
+        }
+        return added;
+      },
+      { boardId: card.boardId, lockActivity: true },
+    );
     if (added) {
-      await cardActivityRepo.create(db, {
-        type: "card.updated.label.added" as const,
-        cardId: card.id,
-        labelId: ids.labelId,
-        createdBy: input.userId,
-      });
+      if (snapshot)
+        this.sendCardWebhook("card.label.added", card, snapshot, input, {
+          label,
+        });
       publishBoardChange(card.boardId, input.cardPublicId);
     }
 
@@ -653,15 +823,33 @@ export class CardService {
     labelPublicId: string;
     userId: string;
   }) {
-    const { card, ids } = await this.cardAndLabel(input);
+    const { card, label, ids, canNotify } = await this.cardAndLabel(
+      input,
+      true,
+    );
 
-    if (await cardRepo.hardDeleteCardLabelRelationship(db, ids)) {
-      await cardActivityRepo.create(db, {
-        type: "card.updated.label.removed" as const,
-        cardId: card.id,
-        labelId: ids.labelId,
-        createdBy: input.userId,
-      });
+    const { result: removed, snapshot } = await withCardSnapshot(
+      input.cardPublicId,
+      async (tx) => {
+        const removed = await cardRepo.hardDeleteCardLabelRelationship(tx, ids);
+        if (removed)
+          await cardActivityRepo.create(tx, {
+            type: "card.updated.label.removed" as const,
+            cardId: card.id,
+            labelId: ids.labelId,
+            createdBy: input.userId,
+          });
+        return removed;
+      },
+      { boardId: card.boardId, lockActivity: true },
+    );
+    if (removed) {
+      // A legacy link left over from a cross-board move no longer belongs
+      // to this board. Do not send the new card to the old label's receiver.
+      if (canNotify && snapshot)
+        this.sendCardWebhook("card.label.removed", card, snapshot, input, {
+          label,
+        });
       publishBoardChange(card.boardId, input.cardPublicId);
     }
 
@@ -942,16 +1130,7 @@ export class CardService {
     const existingCard = await cardRepo.getByPublicId(db, input.cardPublicId);
 
     let newListId: number | undefined;
-    let newList:
-      | {
-          id: number;
-          publicId: string;
-          name: string;
-          boardId: number;
-          workspaceId: number;
-          boardType: string;
-        }
-      | undefined;
+    let newList: Awaited<ReturnType<typeof listRepo.getByPublicId>>;
 
     if (input.listPublicId) {
       newList = await listRepo.getByPublicId(db, input.listPublicId);
@@ -975,7 +1154,7 @@ export class CardService {
       newListId = newList.id;
     }
 
-    if (!existingCard) {
+    if (existingCard?.list.boardId !== card.boardId) {
       throw new NotFoundException(
         `Card with public ID ${input.cardPublicId} not found`,
       );
@@ -986,16 +1165,6 @@ export class CardService {
       newListId ?? existingCard.listId,
       existingCard.id,
     );
-
-    let result:
-      | {
-          id: number;
-          title: string;
-          description: string | null;
-          publicId: string;
-          dueDate: Date | null;
-        }
-      | undefined;
 
     const previousDueDate = existingCard.dueDate;
     const normalizedDescription =
@@ -1014,44 +1183,67 @@ export class CardService {
         normalizedDescription ?? "",
       );
 
-    let fromListId = existingCard.listId;
-    let relatedPublicIds: string[] = [];
-    if (slot || newList) {
-      const move = await cardDependencyRepo
-        .moveCard(db, {
-          cardPublicId: input.cardPublicId,
-          boardId: card.boardId,
-          target: newList && { boardId: newList.boardId, listId: newList.id },
-          slot: slot ?? {},
-          userId,
-        })
-        .catch(dependencyErrorAs400);
-      result = move.result;
-      fromListId = move.fromListId;
-      relatedPublicIds = move.relatedPublicIds;
-    }
+    const { result: updated, snapshot } = await withCardSnapshot(
+      input.cardPublicId,
+      async (tx) => {
+        let result:
+          | {
+              id: number;
+              title: string;
+              description: string | null;
+              publicId: string;
+              dueDate: Date | null;
+            }
+          | undefined;
 
-    if (
-      input.title ||
-      normalizedDescription !== undefined ||
-      input.dueDate !== undefined
-    ) {
-      result = await cardRepo.update(
-        db,
-        {
-          ...(input.title && { title: input.title }),
-          ...(normalizedDescription !== undefined && {
-            description: normalizedDescription,
-          }),
-          ...(input.dueDate !== undefined && { dueDate: input.dueDate }),
-        },
-        { cardPublicId: input.cardPublicId },
-      );
-    }
+        let relatedPublicIds: string[] = [];
+        if (slot || newListId !== undefined) {
+          const move = await cardDependencyRepo
+            .moveCard(tx, {
+              cardPublicId: input.cardPublicId,
+              boardId: card.boardId,
+              expectedListId: existingCard.listId,
+              target: newList && {
+                boardId: newList.boardId,
+                listId: newList.id,
+              },
+              slot: slot ?? {},
+              userId,
+            })
+            .catch(dependencyErrorAs400);
+          result = move.result;
+          relatedPublicIds = move.relatedPublicIds;
+          if (!result)
+            throw new ConflictException("Card moved. Refresh and try again.");
+        }
 
-    if (!result)
-      throw new InternalServerErrorException(`Failed to update card`);
+        if (
+          input.title ||
+          normalizedDescription !== undefined ||
+          input.dueDate !== undefined
+        ) {
+          result = await cardRepo.update(
+            tx,
+            {
+              ...(input.title && { title: input.title }),
+              ...(normalizedDescription !== undefined && {
+                description: normalizedDescription,
+              }),
+              ...(input.dueDate !== undefined && { dueDate: input.dueDate }),
+            },
+            { cardPublicId: input.cardPublicId },
+          );
+        }
 
+        if (!result)
+          throw new InternalServerErrorException(`Failed to update card`);
+
+        return { result, relatedPublicIds };
+      },
+      { boardId: newList?.boardId ?? card.boardId },
+    );
+    const { result } = updated;
+    let { relatedPublicIds } = updated;
     const activities = [];
 
     if (input.title && existingCard.title !== input.title) {
@@ -1110,12 +1302,12 @@ export class CardService {
       });
     }
 
-    if (newListId && fromListId !== newListId) {
+    if (newListId && existingCard.listId !== newListId) {
       activities.push({
         type: "card.updated.list" as const,
         cardId: result.id,
         createdBy: userId,
-        fromListId,
+        fromListId: existingCard.listId,
         toListId: newListId,
       });
     }
@@ -1169,11 +1361,9 @@ export class CardService {
     }
     // newList is set exactly when listPublicId was given and resolved.
     const movedToList =
-      newList && fromListId !== newList.id ? newList : undefined;
+      newList && existingCard.listId !== newList.id ? newList : undefined;
     const movedToNewList = Boolean(movedToList);
-    const currentWebhookListPublicId =
-      movedToList?.publicId ?? existingCard.list.publicId;
-    const currentWebhookListName = movedToList?.name ?? existingCard.list.name;
+    const destination = movedToList ?? card;
 
     if (movedToList) {
       webhookChanges.listPublicId = {
@@ -1182,31 +1372,17 @@ export class CardService {
       };
     }
 
-    // Fire webhooks (non-blocking)
-    sendWebhooksForWorkspace(
-      db,
-      card.workspaceId,
-      createCardWebhookPayload(
+    if (snapshot)
+      this.sendCardWebhook(
         movedToNewList ? "card.moved" : "card.updated",
+        destination,
+        snapshot,
+        input,
         {
-          publicId: result.publicId,
-          title: result.title,
-          description: result.description,
-          dueDate: result.dueDate,
-          listPublicId: currentWebhookListPublicId,
-        },
-        {
-          boardPublicId: card.boardPublicId,
-          boardName: card.boardName,
-          listName: currentWebhookListName,
-          user: { id: userId, name: input.userName },
           changes:
             Object.keys(webhookChanges).length > 0 ? webhookChanges : undefined,
         },
-      ),
-    ).catch((error) => {
-      log.error({ err: error }, "Webhook delivery failed");
-    });
+      );
 
     if (
       input.title &&
@@ -1262,21 +1438,25 @@ export class CardService {
       type: card.boardType,
     });
 
-    // Fetched first: the webhook describes the card as it was.
-    const fullCard = await cardRepo.getByPublicId(db, input.cardPublicId);
+    const { snapshot: fullCard } = await withCardSnapshot(
+      input.cardPublicId,
+      async (tx) => {
+        const deleted = await cardRepo.softDelete(tx, {
+          cardId: card.id,
+          deletedAt: new Date(),
+          deletedBy: userId,
+        });
 
-    await cardRepo.softDelete(db, {
-      cardId: card.id,
-      deletedAt: new Date(),
-      deletedBy: userId,
-    });
+        await cardActivityRepo.create(tx, {
+          type: "card.deleted",
+          cardId: card.id,
+          createdBy: userId,
+        });
 
-    await cardActivityRepo.create(db, {
-      type: "card.deleted",
-      cardId: card.id,
-      createdBy: userId,
-    });
-
+        return deleted;
+      },
+      { boardId: card.boardId },
+    );
     if (fullCard) this.sendCardWebhook("card.deleted", card, fullCard, input);
 
     publishBoardChange(card.boardId, input.cardPublicId);
@@ -1294,21 +1474,28 @@ export class CardService {
     if (card.boardType === "template")
       throw new BadRequestException(`Template cards cannot be archived`);
 
-    const archived = await cardRepo.archive(db, {
-      cardId: card.id,
-      archivedAt: new Date(),
-      archivedBy: input.userId,
-    });
+    const { snapshot: fullCard } = await withCardSnapshot(
+      input.cardPublicId,
+      async (tx) => {
+        const archived = await cardRepo.archive(tx, {
+          cardId: card.id,
+          archivedAt: new Date(),
+          archivedBy: input.userId,
+        });
 
-    if (!archived) throw new BadRequestException(`Card is already archived`);
+        if (!archived)
+          throw new BadRequestException(`Card is already archived`);
 
-    await cardActivityRepo.create(db, {
-      type: "card.archived",
-      cardId: card.id,
-      createdBy: input.userId,
-    });
+        await cardActivityRepo.create(tx, {
+          type: "card.archived",
+          cardId: card.id,
+          createdBy: input.userId,
+        });
 
-    const fullCard = await cardRepo.getByPublicId(db, input.cardPublicId);
+        return archived;
+      },
+      { boardId: card.boardId },
+    );
     if (fullCard) this.sendCardWebhook("card.archived", card, fullCard, input);
 
     publishBoardChange(card.boardId, input.cardPublicId);
@@ -1325,25 +1512,31 @@ export class CardService {
 
     if (!card.archivedAt) throw new BadRequestException(`Card is not archived`);
 
-    const list = await cardRepo.unarchive(db, {
-      cardId: card.id,
-      boardId: card.boardId,
-      listPublicId: card.listPublicId,
-    });
+    const { snapshot: fullCard } = await withCardSnapshot(
+      input.cardPublicId,
+      async (tx) => {
+        const list = await cardRepo.unarchive(tx, {
+          cardId: card.id,
+          boardId: card.boardId,
+          listPublicId: card.listPublicId,
+        });
 
-    if (!list)
-      throw new BadRequestException(
-        `Could not unarchive the card. Its board needs at least one list.`,
-      );
+        if (!list)
+          throw new BadRequestException(
+            `Could not unarchive the card. Its board needs at least one list.`,
+          );
 
-    await cardActivityRepo.create(db, {
-      type: "card.unarchived",
-      cardId: card.id,
-      createdBy: input.userId,
-      toListId: list.id,
-    });
+        await cardActivityRepo.create(tx, {
+          type: "card.unarchived",
+          cardId: card.id,
+          createdBy: input.userId,
+          toListId: list.id,
+        });
 
-    const fullCard = await cardRepo.getByPublicId(db, input.cardPublicId);
+        return list;
+      },
+      { boardId: card.boardId },
+    );
     if (fullCard)
       this.sendCardWebhook("card.unarchived", card, fullCard, input);
 
@@ -1383,11 +1576,19 @@ export class CardService {
   }
 
   private sendCardWebhook(
-    event: "card.archived" | "card.unarchived" | "card.deleted",
-    card: { workspaceId: number; boardPublicId: string; boardName: string },
-    fullCard: NonNullable<Awaited<ReturnType<typeof cardRepo.getByPublicId>>>,
-    user: { userId: string; userName: string },
+    event: WebhookEventType,
+    card: WebhookBoard,
+    fullCard: CardSnapshot,
+    user: { userId: string; userName?: string },
+    details: WebhookDetails & {
+      changes?: Record<string, { from: unknown; to: unknown }>;
+    } = {},
   ) {
+    if (
+      (fullCard.deletedAt && event !== "card.deleted") ||
+      fullCard.list.boardId !== card.boardId
+    )
+      return;
     sendWebhooksForWorkspace(
       db,
       card.workspaceId,
@@ -1404,9 +1605,11 @@ export class CardService {
           boardPublicId: card.boardPublicId,
           boardName: card.boardName,
           listName: fullCard.list.name,
-          user: { id: user.userId, name: user.userName },
+          ...details,
+          user: { id: user.userId, name: user.userName ?? null },
         },
       ),
+      activeLabels(fullCard, card.boardId),
     ).catch((error) => {
       log.error({ err: error }, "Webhook delivery failed");
     });
@@ -1478,10 +1681,6 @@ export class CardService {
         `Card with public ID ${input.cardPublicId} not found`,
       );
 
-    // Checked before the card exists. cardRepo.create opens its own
-    // transaction, so the router cannot roll it back: a refusal after this
-    // point leaves a duplicate behind, and the caller retrying as the error
-    // message suggests would make a second one.
     const sourceLabels = sourceCard.labels;
     const sourceLabelRecords =
       input.copyLabels && sourceLabels.length
@@ -1500,33 +1699,18 @@ export class CardService {
 
     const slot = await resolveCardSlot(input, targetList.id);
 
-    const newCard = await cardRepo.create(db, {
-      title: input.title ?? sourceCard.title,
-      description: normalizeDescription(sourceCard.description),
-      createdBy: userId,
-      listId: targetList.id,
-      workspaceId: targetList.workspaceId,
-      position: slot ?? "end",
-      dueDate: sourceCard.dueDate ?? null,
-    });
-
-    if (input.copyLabels && sourceLabelRecords.length) {
-      const labels = sourceLabelRecords;
-      if (labels.length) {
-        const labelsInsert = labels.map((label) => ({
-          cardId: newCard.id,
-          labelId: label.id,
-        }));
-        await cardRepo.bulkCreateCardLabelRelationships(db, labelsInsert);
-        const cardActivitesInsert = labels.map((cardLabel) => ({
-          type: "card.updated.label.added" as const,
-          cardId: newCard.id,
-          labelId: cardLabel.id,
-          createdBy: userId,
-        }));
-        await cardActivityRepo.bulkCreate(db, cardActivitesInsert);
-      }
-    }
+    const newCard = await createWithLabels(
+      {
+        title: input.title ?? sourceCard.title,
+        description: normalizeDescription(sourceCard.description),
+        createdBy: userId,
+        listId: targetList.id,
+        workspaceId: targetList.workspaceId,
+        position: slot ?? "end",
+        dueDate: sourceCard.dueDate ?? null,
+      },
+      sourceLabelRecords,
+    );
 
     if (input.copyMembers && sourceCard.members.length) {
       const memberPublicIds = sourceCard.members.map((m) => m.publicId);
@@ -1589,6 +1773,17 @@ export class CardService {
       }
     }
 
+    this.sendCreationWebhooks(
+      targetList,
+      {
+        publicId: newCard.publicId,
+        title: input.title ?? sourceCard.title,
+        description: sourceCard.description,
+        dueDate: sourceCard.dueDate,
+      },
+      sourceLabelRecords,
+      input,
+    );
     publishBoardChange(targetList.boardId, newCard.publicId);
 
     return this.byId({ cardPublicId: newCard.publicId, userId: input.userId });

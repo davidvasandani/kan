@@ -76,7 +76,7 @@ function TableRow({
           {url}
         </p>
       </td>
-      <td className="w-[20%] px-2 whitespace-nowrap">
+      <td className="w-[20%] px-2 break-words">
         <p
           className={twMerge(
             "text-xs text-light-900 dark:text-dark-900",
@@ -262,6 +262,9 @@ export default function WebhookList({ workspacePublicId }: WebhookListProps) {
                           name: webhook.name,
                           url: webhook.url,
                           events: webhook.events,
+                          boardPublicId: webhook.boardPublicId,
+                          labelPublicId: webhook.labelPublicId,
+                          updatedAt: webhook.updatedAt,
                           active: webhook.active,
                         });
                         openModal(

@@ -1,4 +1,6 @@
 import {
+  BadRequestException,
+  ConflictException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
@@ -7,7 +9,10 @@ import {
 import type { WebhookEvent } from "@kan/db/schema";
 import * as webhookRepo from "@kan/db/repository/webhook.repo";
 import * as workspaceRepo from "@kan/db/repository/workspace.repo";
-import { assertPermission } from "@kan/server/utils/permissions";
+import {
+  assertBoardAccess,
+  assertPermission,
+} from "@kan/server/utils/permissions";
 import {
   createCardWebhookPayload,
   sendWebhookToUrl,
@@ -16,19 +21,23 @@ import {
 import { assertFound } from "../../common/assert-found.util.js";
 import { db } from "../../common/session.util.js";
 
-const toResponse = (webhook: {
-  publicId: string;
-  name: string;
-  url: string;
-  events: WebhookEvent[];
-  active: boolean;
-  createdAt: Date;
-  updatedAt?: Date | null;
-}) => ({
+const toResponse = (
+  webhook: webhookRepo.WebhookFilters & {
+    publicId: string;
+    name: string;
+    url: string;
+    events: WebhookEvent[];
+    active: boolean;
+    createdAt: Date;
+    updatedAt?: Date | null;
+  },
+) => ({
   publicId: webhook.publicId,
   name: webhook.name,
   url: webhook.url,
   events: webhook.events,
+  boardPublicId: webhook.boardPublicId,
+  labelPublicId: webhook.labelPublicId,
   active: webhook.active,
   createdAt: webhook.createdAt.toISOString(),
   updatedAt: webhook.updatedAt?.toISOString() ?? null,
@@ -43,6 +52,20 @@ export class WebhookService {
     );
     await assertPermission(db, userId, workspace.id, "workspace:manage");
     return workspace;
+  }
+
+  private async checkFilters(
+    workspaceId: number,
+    userId: string,
+    filters: webhookRepo.WebhookFilters,
+  ) {
+    if (!filters.boardPublicId && !filters.labelPublicId) return;
+    const board = await webhookRepo.findFilterBoard(db, workspaceId, filters);
+    if (!board)
+      throw new BadRequestException(
+        "Invalid board or label for this workspace",
+      );
+    await assertBoardAccess(db, userId, board);
   }
 
   private async getWebhookInWorkspace(
@@ -82,20 +105,28 @@ export class WebhookService {
     );
   }
 
-  async create(input: {
-    workspacePublicId: string;
-    name: string;
-    url: string;
-    secret?: string;
-    events: WebhookEvent[];
-    userId: string;
-  }) {
+  async create(
+    input: Partial<webhookRepo.WebhookFilters> & {
+      workspacePublicId: string;
+      name: string;
+      url: string;
+      secret?: string;
+      events: WebhookEvent[];
+      userId: string;
+    },
+  ) {
     const workspace = await this.assertCanManage(
       input.workspacePublicId,
       input.userId,
     );
 
+    const filters = {
+      boardPublicId: input.boardPublicId ?? null,
+      labelPublicId: input.labelPublicId ?? null,
+    };
+    await this.checkFilters(workspace.id, input.userId, filters);
     const result = await webhookRepo.create(db, {
+      ...filters,
       workspaceId: workspace.id,
       name: input.name,
       url: input.url,
@@ -110,23 +141,50 @@ export class WebhookService {
     return toResponse(result);
   }
 
-  async update(input: {
-    workspacePublicId: string;
-    webhookPublicId: string;
-    name?: string;
-    url?: string;
-    secret?: string;
-    events?: WebhookEvent[];
-    active?: boolean;
-    userId: string;
-  }) {
-    await this.getWebhookInWorkspace(
+  async update(
+    input: Partial<webhookRepo.WebhookFilters> & {
+      workspacePublicId: string;
+      webhookPublicId: string;
+      name?: string;
+      url?: string;
+      secret?: string;
+      expectedUpdatedAt?: string | null;
+      events?: WebhookEvent[];
+      active?: boolean;
+      userId: string;
+    },
+  ) {
+    const previous = await this.getWebhookInWorkspace(
       input.workspacePublicId,
       input.webhookPublicId,
       input.userId,
     );
+    if (
+      input.expectedUpdatedAt !== undefined &&
+      input.expectedUpdatedAt !== (previous.updatedAt?.toISOString() ?? null)
+    )
+      throw new ConflictException("Webhook changed. Refresh and try again.");
+    if (
+      input.boardPublicId !== undefined ||
+      input.labelPublicId !== undefined
+    ) {
+      await this.checkFilters(previous.workspaceId, input.userId, {
+        boardPublicId:
+          input.boardPublicId === undefined
+            ? previous.boardPublicId
+            : input.boardPublicId,
+        labelPublicId:
+          input.labelPublicId === undefined
+            ? previous.labelPublicId
+            : input.labelPublicId,
+      });
+    }
 
     const result = await webhookRepo.update(db, input.webhookPublicId, {
+      previous,
+      expectedUpdatedAt: previous.updatedAt,
+      boardPublicId: input.boardPublicId,
+      labelPublicId: input.labelPublicId,
       name: input.name,
       url: input.url,
       secret: input.secret,
@@ -135,7 +193,7 @@ export class WebhookService {
     });
 
     if (!result)
-      throw new InternalServerErrorException("Unable to update webhook");
+      throw new ConflictException("Webhook changed. Refresh and try again.");
 
     return toResponse(result);
   }

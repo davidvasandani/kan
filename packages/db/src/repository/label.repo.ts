@@ -1,10 +1,10 @@
-import { and, count, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, or } from "drizzle-orm";
 
 import type { dbClient } from "@kan/db/client";
 import { cardsToLabels, labels } from "@kan/db/schema";
+import { generateUID } from "@kan/shared/utils";
 
 import { assertCardLabelBoardsMatch } from "./card.repo";
-import { generateUID } from "@kan/shared/utils";
 
 export const getCount = async (db: dbClient) => {
   const result = await db
@@ -84,20 +84,47 @@ export const getAllByPublicIds = (db: dbClient, labelPublicIds: string[]) => {
     columns: {
       id: true,
       boardId: true,
+      publicId: true,
+      name: true,
     },
-    where: inArray(labels.publicId, labelPublicIds),
+    where: and(
+      inArray(labels.publicId, labelPublicIds),
+      isNull(labels.deletedAt),
+    ),
   });
 };
 
-export const getByPublicId = async (db: dbClient, labelPublicId: string) => {
+export const getByPublicId = async (
+  db: dbClient,
+  labelPublicId: string,
+  cleanupCardId?: number,
+) => {
   return db.query.labels.findFirst({
     columns: {
       id: true,
       publicId: true,
       name: true,
       colourCode: true,
+      boardId: true,
+      deletedAt: true,
     },
-    where: eq(labels.publicId, labelPublicId),
+    // Cleanup can resolve a deleted label only through an existing link
+    // to the card the caller is authorized to edit.
+    where: and(
+      eq(labels.publicId, labelPublicId),
+      or(
+        isNull(labels.deletedAt),
+        cleanupCardId === undefined
+          ? undefined
+          : inArray(
+              labels.id,
+              db
+                .select({ id: cardsToLabels.labelId })
+                .from(cardsToLabels)
+                .where(eq(cardsToLabels.cardId, cleanupCardId)),
+            ),
+      ),
+    ),
   });
 };
 

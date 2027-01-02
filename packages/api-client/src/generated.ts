@@ -1585,9 +1585,28 @@ export const WebhookListResponseDtoOutputResultsItemEventsItem = {
   cardarchived: 'card.archived',
   cardunarchived: 'card.unarchived',
   carddeleted: 'card.deleted',
+  cardlabeladded: 'card.label.added',
+  cardlabelremoved: 'card.label.removed',
+  cardcommentcreated: 'card.comment.created',
+  cardcommentupdated: 'card.comment.updated',
+  cardcommentdeleted: 'card.comment.deleted',
 } as const;
 
 export type WebhookListResponseDtoOutputResultsItem = {
+  /**
+     * Only send events on this board. Set null to clear.
+     * @minLength 12
+     * @maxLength 12
+     * @nullable
+     */
+  boardPublicId: string | null;
+  /**
+     * Only send events for cards with this label, including removal. Set null to clear.
+     * @minLength 12
+     * @maxLength 12
+     * @nullable
+     */
+  labelPublicId: string | null;
   publicId: string;
   name: string;
   url: string;
@@ -1617,9 +1636,28 @@ export const CreateWebhookDtoEventsItem = {
   cardarchived: 'card.archived',
   cardunarchived: 'card.unarchived',
   carddeleted: 'card.deleted',
+  cardlabeladded: 'card.label.added',
+  cardlabelremoved: 'card.label.removed',
+  cardcommentcreated: 'card.comment.created',
+  cardcommentupdated: 'card.comment.updated',
+  cardcommentdeleted: 'card.comment.deleted',
 } as const;
 
 export interface CreateWebhookDto {
+  /**
+     * Only send events on this board. Set null to clear.
+     * @minLength 12
+     * @maxLength 12
+     * @nullable
+     */
+  boardPublicId?: string | null;
+  /**
+     * Only send events for cards with this label, including removal. Set null to clear.
+     * @minLength 12
+     * @maxLength 12
+     * @nullable
+     */
+  labelPublicId?: string | null;
   /**
      * A label for the webhook.
      * @minLength 1
@@ -1650,9 +1688,28 @@ export const WebhookResponseDtoOutputEventsItem = {
   cardarchived: 'card.archived',
   cardunarchived: 'card.unarchived',
   carddeleted: 'card.deleted',
+  cardlabeladded: 'card.label.added',
+  cardlabelremoved: 'card.label.removed',
+  cardcommentcreated: 'card.comment.created',
+  cardcommentupdated: 'card.comment.updated',
+  cardcommentdeleted: 'card.comment.deleted',
 } as const;
 
 export interface WebhookResponseDtoOutput {
+  /**
+     * Only send events on this board. Set null to clear.
+     * @minLength 12
+     * @maxLength 12
+     * @nullable
+     */
+  boardPublicId: string | null;
+  /**
+     * Only send events for cards with this label, including removal. Set null to clear.
+     * @minLength 12
+     * @maxLength 12
+     * @nullable
+     */
+  labelPublicId: string | null;
   publicId: string;
   name: string;
   url: string;
@@ -1677,9 +1734,34 @@ export const UpdateWebhookDtoEventsItem = {
   cardarchived: 'card.archived',
   cardunarchived: 'card.unarchived',
   carddeleted: 'card.deleted',
+  cardlabeladded: 'card.label.added',
+  cardlabelremoved: 'card.label.removed',
+  cardcommentcreated: 'card.comment.created',
+  cardcommentupdated: 'card.comment.updated',
+  cardcommentdeleted: 'card.comment.deleted',
 } as const;
 
 export interface UpdateWebhookDto {
+  /**
+     * Only send events on this board. Set null to clear.
+     * @minLength 12
+     * @maxLength 12
+     * @nullable
+     */
+  boardPublicId?: string | null;
+  /**
+     * Only send events for cards with this label, including removal. Set null to clear.
+     * @minLength 12
+     * @maxLength 12
+     * @nullable
+     */
+  labelPublicId?: string | null;
+  /**
+     * Last seen updatedAt. Reject the edit if the webhook changed.
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  expectedUpdatedAt?: string | null;
   /**
      * New label for the webhook.
      * @minLength 1
@@ -12054,7 +12136,7 @@ export const getCreateWebhookUrl = (workspacePublicId: string,) => {
 
 
 
-  return `/workspaces/${workspacePublicId}/webhooks`
+  return `/workspaces/${workspacePublicId}/webhooks/subscriptions`
 }
 
 /**
@@ -12264,113 +12346,6 @@ export function useGetWebhook<TData = Awaited<ReturnType<typeof getWebhook>>, TE
 
 
 
-export type updateWebhookResponse200 = {
-  data: WebhookResponseDtoOutput
-  status: 200
-}
-
-export type updateWebhookResponseDefault = {
-  data: ApiError
-  status: Exclude<HTTPStatusCodes, 200>
-}
-
-export type updateWebhookResponseSuccess = (updateWebhookResponse200) & {
-  headers: Headers;
-};
-export type updateWebhookResponseError = (updateWebhookResponseDefault) & {
-  headers: Headers;
-};
-
-export const getUpdateWebhookUrl = (workspacePublicId: string,
-    webhookPublicId: string,) => {
-
-
-
-
-  return `/workspaces/${workspacePublicId}/webhooks/${webhookPublicId}`
-}
-
-/**
- * @summary Update a webhook
- */
-export const updateWebhook = async (workspacePublicId: string,
-    webhookPublicId: string,
-    updateWebhookDto: UpdateWebhookDto, options?: Parameters<typeof customFetch>[1]): Promise<updateWebhookResponseSuccess> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<updateWebhookResponseSuccess>(getUpdateWebhookUrl(workspacePublicId,webhookPublicId),
-  {
-      credentials: 'include',
-    ...options,
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(updateWebhookDto)
-  }
-);}
-
-
-
-
-
-export const getUpdateWebhookMutationKey = () => ['updateWebhook'] as const;
-
-export const getUpdateWebhookMutationOptions = <TError = ApiError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWebhook>>, TError,UpdateWebhookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof updateWebhook>>, TError,UpdateWebhookMutationVariables, TContext> => {
-
-const mutationKey = getUpdateWebhookMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateWebhook>>, UpdateWebhookMutationVariables> = (props) => {
-          const {workspacePublicId,webhookPublicId,data} = props ?? {};
-
-          return  updateWebhook(workspacePublicId,webhookPublicId,data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type UpdateWebhookMutationResult = NonNullable<Awaited<ReturnType<typeof updateWebhook>>>
-    export type UpdateWebhookMutationBody = UpdateWebhookDto
-    export type UpdateWebhookMutationError = ApiError
-    export type UpdateWebhookMutationVariables = {workspacePublicId: string;webhookPublicId: string;data: UpdateWebhookDto}
-
-    /** @summary Update a webhook */
-export const useUpdateWebhook = <TError = ApiError,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWebhook>>, TError,UpdateWebhookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof updateWebhook>>,
-        TError,
-        UpdateWebhookMutationVariables,
-        TContext
-      > => {
-      return useMutation(getUpdateWebhookMutationOptions(options), queryClient);
-    }
-
 export type deleteWebhookResponse204 = {
   data: void
   status: 204
@@ -12461,6 +12436,113 @@ export const useDeleteWebhook = <TError = ApiError,
         TContext
       > => {
       return useMutation(getDeleteWebhookMutationOptions(options), queryClient);
+    }
+
+export type updateWebhookResponse200 = {
+  data: WebhookResponseDtoOutput
+  status: 200
+}
+
+export type updateWebhookResponseDefault = {
+  data: ApiError
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type updateWebhookResponseSuccess = (updateWebhookResponse200) & {
+  headers: Headers;
+};
+export type updateWebhookResponseError = (updateWebhookResponseDefault) & {
+  headers: Headers;
+};
+
+export const getUpdateWebhookUrl = (workspacePublicId: string,
+    webhookPublicId: string,) => {
+
+
+
+
+  return `/workspaces/${workspacePublicId}/webhooks/${webhookPublicId}/subscription`
+}
+
+/**
+ * @summary Update a webhook
+ */
+export const updateWebhook = async (workspacePublicId: string,
+    webhookPublicId: string,
+    updateWebhookDto: UpdateWebhookDto, options?: Parameters<typeof customFetch>[1]): Promise<updateWebhookResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<updateWebhookResponseSuccess>(getUpdateWebhookUrl(workspacePublicId,webhookPublicId),
+  {
+      credentials: 'include',
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(updateWebhookDto)
+  }
+);}
+
+
+
+
+
+export const getUpdateWebhookMutationKey = () => ['updateWebhook'] as const;
+
+export const getUpdateWebhookMutationOptions = <TError = ApiError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWebhook>>, TError,UpdateWebhookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateWebhook>>, TError,UpdateWebhookMutationVariables, TContext> => {
+
+const mutationKey = getUpdateWebhookMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateWebhook>>, UpdateWebhookMutationVariables> = (props) => {
+          const {workspacePublicId,webhookPublicId,data} = props ?? {};
+
+          return  updateWebhook(workspacePublicId,webhookPublicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateWebhookMutationResult = NonNullable<Awaited<ReturnType<typeof updateWebhook>>>
+    export type UpdateWebhookMutationBody = UpdateWebhookDto
+    export type UpdateWebhookMutationError = ApiError
+    export type UpdateWebhookMutationVariables = {workspacePublicId: string;webhookPublicId: string;data: UpdateWebhookDto}
+
+    /** @summary Update a webhook */
+export const useUpdateWebhook = <TError = ApiError,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateWebhook>>, TError,UpdateWebhookMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateWebhook>>,
+        TError,
+        UpdateWebhookMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateWebhookMutationOptions(options), queryClient);
     }
 
 export type testWebhookResponse200 = {

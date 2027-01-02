@@ -78,6 +78,15 @@ beforeEach(() => {
   vi.spyOn(cardRepo, "getWorkspaceAndCardIdByCardPublicId").mockResolvedValue(
     cardMeta() as never,
   );
+  vi.spyOn(cardRepo, "lockForActivity").mockResolvedValue(true);
+  vi.spyOn(cardRepo, "getByPublicId").mockResolvedValue({
+    publicId: "card_1234567",
+    title: "Card",
+    labels: [
+      { label: { boardId: 2, publicId: "label_123456", deletedAt: null } },
+    ],
+    list: { publicId: "list_1234567", name: "To do", boardId: 2 },
+  } as never);
   service = new CardService();
 });
 
@@ -163,7 +172,8 @@ describe("archived cards", () => {
   const fullCard = {
     id: 5,
     publicId: "card_1234567",
-    list: { publicId: "list_1234567", name: "To do" },
+    labels: [],
+    list: { publicId: "list_1234567", name: "To do", boardId: 2 },
   };
   const input = {
     cardPublicId: "card_1234567",
@@ -421,6 +431,37 @@ describe("CardService.create", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("routes initial label assignments with card creation", async () => {
+    const label = {
+      id: 3,
+      boardId: list.boardId,
+      name: "Urgent",
+      publicId: "label_123456",
+    };
+    vi.spyOn(labelRepo, "getAllByPublicIds").mockResolvedValue([
+      label,
+    ] as never);
+    vi.spyOn(cardRepo, "create").mockResolvedValue({
+      id: 9,
+      publicId: "card_new1234",
+    } as never);
+    vi.spyOn(cardRepo, "bulkCreateCardLabelRelationships").mockResolvedValue([
+      { cardId: 9, labelId: 3 },
+    ]);
+    await service.create({ ...input, labelPublicIds: [label.publicId] });
+    expect(
+      vi.mocked(webhook.sendWebhooksForWorkspace).mock.calls[0]?.slice(3),
+    ).toMatchObject([
+      [label.publicId],
+      [
+        {
+          event: "card.label.added",
+          data: { label: { publicId: label.publicId, name: label.name } },
+        },
+      ],
+    ]);
+  });
+
   it("creates the card and fires the webhook with the caller's name", async () => {
     vi.spyOn(cardRepo, "create").mockResolvedValue({
       id: 9,
@@ -447,7 +488,8 @@ describe("CardService.update", () => {
     listId: 7,
     archivedAt: null,
     deletedAt: null,
-    list: { publicId: "list_1234567", name: "To do" },
+    labels: [],
+    list: { publicId: "list_1234567", name: "To do", boardId: 2 },
   };
   const updated = {
     id: 5,
@@ -508,6 +550,25 @@ describe("CardService.update", () => {
     expect(reorder).not.toHaveBeenCalled();
   });
 
+  it("rolls back edits that raced a move to a different board", async () => {
+    vi.spyOn(cardRepo, "update").mockResolvedValue(updated);
+    vi.mocked(cardRepo.getByPublicId)
+      .mockResolvedValueOnce(existing)
+      .mockResolvedValueOnce({
+        ...existing,
+        list: { ...existing.list, boardId: 3 },
+      });
+    await expect(
+      service.update({
+        cardPublicId: existing.publicId,
+        title: "Changed",
+        userId: "user_1",
+        userName: "Henry",
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(webhook.sendWebhooksForWorkspace).not.toHaveBeenCalled();
+  });
+
   it("logs a due date added activity and returns the card", async () => {
     vi.spyOn(cardRepo, "update").mockResolvedValue(updated);
 
@@ -531,7 +592,15 @@ describe("CardService.update", () => {
       id: 8,
       publicId: "list_other12",
       boardId: 3,
+      boardPublicId: "board_other1",
+      boardName: "Travel",
     } as never);
+    vi.mocked(cardRepo.getByPublicId)
+      .mockResolvedValueOnce(existing)
+      .mockResolvedValueOnce({
+        ...existing,
+        list: { publicId: "list_other12", name: "To do", boardId: 3 },
+      });
     vi.spyOn(cardDependencyRepo, "moveCard").mockResolvedValue({
       result: updated,
       fromListId: 7,
@@ -555,6 +624,15 @@ describe("CardService.update", () => {
       userName: "Henry",
     });
 
+    expect(
+      vi.mocked(webhook.sendWebhooksForWorkspace).mock.calls[0]?.[2],
+    ).toMatchObject({
+      event: "card.moved",
+      data: {
+        card: { boardPublicId: "board_other1" },
+        board: { name: "Travel" },
+      },
+    });
     expect(unassign).toHaveBeenCalledTimes(1);
     expect(unassign).toHaveBeenCalledWith(expect.anything(), {
       cardId: 5,
@@ -565,7 +643,12 @@ describe("CardService.update", () => {
 
 describe("CardService label add and remove", () => {
   beforeEach(() => {
-    vi.spyOn(labelRepo, "getByPublicId").mockResolvedValue({ id: 4 } as never);
+    vi.spyOn(labelRepo, "getByPublicId").mockResolvedValue({
+      id: 4,
+      boardId: 2,
+      publicId: "label_123456",
+      name: "Urgent",
+    } as never);
   });
 
   const input = {
@@ -573,6 +656,20 @@ describe("CardService label add and remove", () => {
     labelPublicId: "label_123456",
     userId: "user_1",
   };
+
+  it("cleans up a deleted label link without routing card data to it", async () => {
+    vi.mocked(labelRepo.getByPublicId).mockResolvedValueOnce({
+      id: 4,
+      publicId: input.labelPublicId,
+      boardId: 2,
+      deletedAt: new Date(),
+    } as never);
+    vi.spyOn(cardRepo, "hardDeleteCardLabelRelationship").mockResolvedValueOnce(
+      { cardId: 5, labelId: 4 },
+    );
+    await service.removeLabel(input);
+    expect(webhook.sendWebhooksForWorkspace).not.toHaveBeenCalled();
+  });
 
   it("only records activity when the label actually changes", async () => {
     const activity = vi.spyOn(cardActivityRepo, "create");
@@ -588,11 +685,33 @@ describe("CardService label add and remove", () => {
     await service.removeLabel(input);
     expect(await service.removeLabel(input)).toEqual({ success: true });
 
+    const calls = vi.mocked(webhook.sendWebhooksForWorkspace).mock.calls;
+    expect(calls.map((call) => call[2].event)).toEqual([
+      "card.label.added",
+      "card.label.removed",
+    ]);
+    expect(calls[1]?.[2].data.label).toEqual({
+      publicId: input.labelPublicId,
+      name: "Urgent",
+    });
     expect(activity.mock.calls.map(([, row]) => row.type)).toEqual([
       "card.updated.label.added",
       "card.updated.label.removed",
     ]);
   });
+
+  it.each(["40001", "40P01"])(
+    "retries SQLSTATE %s and keeps duplicate assignments silent",
+    async (code) => {
+      const link = vi
+        .spyOn(cardRepo, "createCardLabelRelationship")
+        .mockRejectedValueOnce(new Error("query failed", { cause: { code } }))
+        .mockResolvedValueOnce(undefined);
+      await expect(service.addLabel(input)).resolves.toEqual({ success: true });
+      expect(link).toHaveBeenCalledTimes(2);
+      expect(webhook.sendWebhooksForWorkspace).not.toHaveBeenCalled();
+    },
+  );
 
   it("maps a label from another board to BAD_REQUEST", async () => {
     vi.spyOn(cardRepo, "createCardLabelRelationship").mockRejectedValue(
@@ -602,6 +721,104 @@ describe("CardService label add and remove", () => {
     await expect(service.addLabel(input)).rejects.toMatchObject({
       status: 400,
     });
+  });
+});
+
+describe("Comment webhooks", () => {
+  it("does not write or send a comment if the card moved before the lock", async () => {
+    vi.spyOn(cardRepo, "lockForActivity").mockResolvedValue(false);
+    const insert = vi.spyOn(cardCommentRepo, "create");
+    await expect(
+      service.addComment({
+        cardPublicId: "card_1234567",
+        comment: "Text",
+        userId: "user_1",
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(insert).not.toHaveBeenCalled();
+    expect(webhook.sendWebhooksForWorkspace).not.toHaveBeenCalled();
+  });
+
+  it.each(["updateComment", "deleteComment"] as const)(
+    "skips %s if deletion won the race",
+    async (method) => {
+      stubDetail();
+      const input = {
+        cardPublicId: "card_1234567",
+        commentPublicId: "comment_1234",
+        userId: "user_1",
+        comment: "Edited",
+      };
+      vi.spyOn(cardCommentRepo, "getByPublicId").mockResolvedValue({
+        id: 8,
+        publicId: input.commentPublicId,
+        cardId: 5,
+        createdBy: input.userId,
+        comment: "Hello",
+        createdAt: new Date(),
+        updatedAt: null,
+      });
+      vi.spyOn(cardCommentRepo, "update").mockResolvedValue(undefined);
+      vi.spyOn(cardCommentRepo, "softDelete").mockResolvedValue(undefined);
+      const activity = vi.spyOn(cardActivityRepo, "create");
+      await expect(service[method](input)).rejects.toMatchObject({
+        status: 404,
+      });
+      expect(activity).not.toHaveBeenCalled();
+      expect(webhook.sendWebhooksForWorkspace).not.toHaveBeenCalled();
+    },
+  );
+
+  it("sends each change once and omits deleted content", async () => {
+    stubDetail();
+    const input = {
+      cardPublicId: "card_1234567",
+      commentPublicId: "comment_1234",
+      userId: "user_1",
+      comment: "Hello",
+    };
+    const row = {
+      id: 8,
+      publicId: input.commentPublicId,
+      comment: input.comment,
+    };
+    vi.spyOn(cardCommentRepo, "create").mockResolvedValue(row);
+    vi.spyOn(cardCommentRepo, "getByPublicId").mockResolvedValue({
+      ...row,
+      cardId: 5,
+      createdBy: input.userId,
+      createdAt: new Date(),
+      updatedAt: null,
+    });
+    vi.spyOn(cardCommentRepo, "update").mockResolvedValue({
+      ...row,
+      comment: "Edited",
+    });
+    vi.spyOn(cardCommentRepo, "softDelete").mockResolvedValue({ id: 8 });
+    await service.addComment(input);
+    await service.updateComment({ ...input, comment: "Edited" });
+    await service.deleteComment(input);
+    expect(
+      vi
+        .mocked(webhook.sendWebhooksForWorkspace)
+        .mock.calls.map(([, , payload, ids]) => [
+          payload.event,
+          payload.data.comment,
+          ids,
+        ]),
+    ).toEqual([
+      [
+        "card.comment.created",
+        { publicId: row.publicId, text: "Hello" },
+        ["label_123456"],
+      ],
+      [
+        "card.comment.updated",
+        { publicId: row.publicId, text: "Edited" },
+        ["label_123456"],
+      ],
+      ["card.comment.deleted", { publicId: row.publicId }, ["label_123456"]],
+    ]);
   });
 });
 
@@ -838,7 +1055,8 @@ describe("paused members", () => {
       listId: 7,
       archivedAt: null,
       deletedAt: null,
-      list: { publicId: "list_1234567", name: "To do" },
+      labels: [],
+      list: { publicId: "list_1234567", name: "To do", boardId: 2 },
     });
     const update = vi
       .spyOn(cardRepo, "update")

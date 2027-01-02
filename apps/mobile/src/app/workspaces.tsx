@@ -74,6 +74,12 @@ export default function WorkspacesScreen() {
           </Section>
           <Section>
             <SwiftButton
+              modifiers={[tint(colors.text)]}
+              label="App Settings"
+              systemImage="gearshape"
+              onPress={() => router.push("/app-settings")}
+            />
+            <SwiftButton
               role="destructive"
               label="Sign out"
               onPress={() => void signOut()}
@@ -116,6 +122,11 @@ export default function WorkspacesScreen() {
             title="New workspace"
             variant="link"
             onPress={() => router.push("/new-workspace")}
+          />
+          <Button
+            title="App Settings"
+            variant="link"
+            onPress={() => router.push("/app-settings")}
           />
           <Button
             title="Sign out"

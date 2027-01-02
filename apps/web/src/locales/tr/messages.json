@@ -669,7 +669,7 @@
       ],
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        348
+        482
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -1311,6 +1311,18 @@
     ],
     "translation": "MCP üzerinden yapay zeka ajanları"
   },
+  "me3LEG": {
+    "message": "All boards",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        374
+      ]
+    ],
+    "translation": "Tüm panolar"
+  },
   "h2ztFt": {
     "message": "All Free features +",
     "placeholders": {},
@@ -1466,6 +1478,18 @@
       ]
     ],
     "translation": "Yıllık"
+  },
+  "VAmJyA": {
+    "message": "Any label",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        405
+      ]
+    ],
+    "translation": "Herhangi bir etiket"
   },
   "3bqt9U": {
     "message": "Anyone with this link can join your workspace",
@@ -2160,6 +2184,10 @@
       [
         "src/views/public/board/index.tsx",
         122
+      ],
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        350
       ]
     ],
     "translation": "Pano"
@@ -4315,7 +4343,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        372
+        506
       ]
     ],
     "translation": "Webhook oluştur"
@@ -5310,7 +5338,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        237
+        289
       ]
     ],
     "translation": "Webhook'u düzenle"
@@ -5495,7 +5523,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        285
+        337
       ]
     ],
     "translation": "Güncellemek için yeni gizli anahtarı girin"
@@ -5828,7 +5856,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        298
+        432
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -5916,7 +5944,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        131
+        174
       ]
     ],
     "translation": "Webhook oluşturulamadı"
@@ -5968,7 +5996,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        186
+        229
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -5984,7 +6012,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        156
+        199
       ]
     ],
     "translation": "Webhook güncellenemedi"
@@ -6761,7 +6789,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        286
+        338
       ]
     ],
     "translation": "İmza doğrulaması için HMAC gizli anahtarı"
@@ -7539,6 +7567,18 @@
     "translation": "Ücretsiz olarak, kullanım sınırı olmadan başlayın. İş birliği için ekibinizin boyutuna uygun bir plana geçin.",
     "obsolete": true
   },
+  "87a_t_": {
+    "message": "Label",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        390
+      ]
+    ],
+    "translation": "Etiket"
+  },
   "h8DugX": {
     "message": "Labels",
     "placeholders": {},
@@ -7981,6 +8021,14 @@
       [
         "src/views/card/components/ActivityList.tsx",
         662
+      ],
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        374
+      ],
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        405
       ]
     ],
     "translation": "Yükleniyor..."
@@ -8475,7 +8523,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        258
+        310
       ]
     ],
     "translation": "Webhook'um"
@@ -8499,7 +8547,7 @@
       ],
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        254
+        306
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -8719,7 +8767,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        237
+        289
       ]
     ],
     "translation": "Yeni webhook"
@@ -9804,7 +9852,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        30
+        31
       ]
     ],
     "translation": "Lütfen geçerli bir URL girin"
@@ -10996,7 +11044,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        372
+        506
       ]
     ],
     "translation": "Değişiklikleri kaydet"
@@ -11136,7 +11184,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        278
+        330
       ]
     ],
     "translation": "Gizli anahtar (isteğe bağlı)"
@@ -11148,7 +11196,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        34
+        35
       ]
     ],
     "translation": "Gizli anahtar 512 karakteri aşamaz"
@@ -11278,7 +11326,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        38
+        41
       ]
     ],
     "translation": "En az bir olay seçin"
@@ -11391,7 +11439,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        366
+        500
       ]
     ],
     "translation": "Test gönder"
@@ -12357,7 +12405,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        174
+        217
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -12373,7 +12421,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        168
+        211
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -12389,7 +12437,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        169
+        212
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -13378,7 +13426,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        128
+        171
       ]
     ],
     "translation": "Webhook oluşturulamıyor"
@@ -13511,6 +13559,18 @@
     ],
     "translation": "Arşivlenmiş kartlar yüklenemedi."
   },
+  "9Ut6AH": {
+    "message": "Unable to load boards and labels",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        427
+      ]
+    ],
+    "translation": "Panolar ve etiketler yüklenemedi"
+  },
   "d196_6": {
     "message": "Unable to move board",
     "placeholders": {},
@@ -13619,7 +13679,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        183
+        226
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -13827,7 +13887,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        153
+        196
       ]
     ],
     "translation": "Webhook güncellenemedi"
@@ -14212,7 +14272,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        266
+        318
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -14244,7 +14304,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        31
+        32
       ]
     ],
     "translation": "URL 2048 karakteri aşamaz"
@@ -14300,7 +14360,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        292
+        344
       ]
     ],
     "translation": "Doğrulama için webhook yüklerini imzalamakta kullanılır. Mevcut gizli anahtarı korumak için boş bırakın."
@@ -14506,7 +14566,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        120
+        163
       ]
     ],
     "translation": "Webhook oluşturuldu"
@@ -14518,7 +14578,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        121
+        164
       ]
     ],
     "translation": "Webhook başarıyla oluşturuldu"
@@ -14554,7 +14614,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        26
+        27
       ]
     ],
     "translation": "Webhook adı 255 karakteri aşamaz"
@@ -14566,7 +14626,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        25
+        26
       ]
     ],
     "translation": "Webhook adı gereklidir"
@@ -14590,7 +14650,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        175
+        218
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -14606,7 +14666,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        145
+        188
       ]
     ],
     "translation": "Webhook güncellendi"
@@ -14618,7 +14678,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        146
+        189
       ]
     ],
     "translation": "Webhook başarıyla güncellendi"
@@ -14630,7 +14690,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        29
+        30
       ]
     ],
     "translation": "Webhook URL'si gereklidir"

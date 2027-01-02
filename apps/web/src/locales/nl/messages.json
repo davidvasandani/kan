@@ -542,7 +542,7 @@
       ],
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        348
+        482
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -1184,6 +1184,18 @@
     ],
     "translation": "AI-agents via MCP"
   },
+  "me3LEG": {
+    "message": "All boards",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        374
+      ]
+    ],
+    "translation": "Alle borden"
+  },
   "h2ztFt": {
     "message": "All Free features +",
     "placeholders": {},
@@ -1352,6 +1364,18 @@
       ]
     ],
     "translation": "Jaarlijks"
+  },
+  "VAmJyA": {
+    "message": "Any label",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        405
+      ]
+    ],
+    "translation": "Elk label"
   },
   "3bqt9U": {
     "message": "Anyone with this link can join your workspace",
@@ -2072,6 +2096,10 @@
       [
         "src/views/public/board/index.tsx",
         122
+      ],
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        350
       ]
     ],
     "translation": "Bord"
@@ -4227,7 +4255,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        372
+        506
       ]
     ],
     "translation": "Webhook aanmaken"
@@ -5265,7 +5293,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        237
+        289
       ]
     ],
     "translation": "Webhook bewerken"
@@ -5450,7 +5478,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        285
+        337
       ]
     ],
     "translation": "Voer nieuw geheim in om bij te werken"
@@ -5796,7 +5824,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        298
+        432
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -5910,7 +5938,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        131
+        174
       ]
     ],
     "translation": "Webhook aanmaken mislukt"
@@ -5962,7 +5990,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        186
+        229
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -5978,7 +6006,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        156
+        199
       ]
     ],
     "translation": "Webhook bijwerken mislukt"
@@ -6781,7 +6809,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        286
+        338
       ]
     ],
     "translation": "HMAC-geheim voor handtekeningverificatie"
@@ -7520,6 +7548,18 @@
     ],
     "translation": "Sneltoetsen"
   },
+  "87a_t_": {
+    "message": "Label",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        390
+      ]
+    ],
+    "translation": "Label"
+  },
   "h8DugX": {
     "message": "Labels",
     "placeholders": {},
@@ -7897,6 +7937,14 @@
       [
         "src/views/card/components/ActivityList.tsx",
         662
+      ],
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        374
+      ],
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        405
       ]
     ],
     "translation": "Laden..."
@@ -8391,7 +8439,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        258
+        310
       ]
     ],
     "translation": "Mijn webhook"
@@ -8415,7 +8463,7 @@
       ],
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        254
+        306
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -8635,7 +8683,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        237
+        289
       ]
     ],
     "translation": "Nieuwe webhook"
@@ -9664,7 +9712,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        30
+        31
       ]
     ],
     "translation": "Voer een geldige URL in"
@@ -10804,7 +10852,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        372
+        506
       ]
     ],
     "translation": "Wijzigingen opslaan"
@@ -10944,7 +10992,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        278
+        330
       ]
     ],
     "translation": "Geheim (optioneel)"
@@ -10956,7 +11004,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        34
+        35
       ]
     ],
     "translation": "Geheim mag niet meer dan 512 tekens bevatten"
@@ -11086,7 +11134,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        38
+        41
       ]
     ],
     "translation": "Selecteer minimaal één gebeurtenis"
@@ -11212,7 +11260,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        366
+        500
       ]
     ],
     "translation": "Test verzenden"
@@ -12182,7 +12230,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        174
+        217
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -12198,7 +12246,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        168
+        211
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -12214,7 +12262,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        169
+        212
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -13190,7 +13238,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        128
+        171
       ]
     ],
     "translation": "Kan webhook niet aanmaken"
@@ -13323,6 +13371,18 @@
     ],
     "translation": "Gearchiveerde kaarten kunnen niet worden geladen."
   },
+  "9Ut6AH": {
+    "message": "Unable to load boards and labels",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        427
+      ]
+    ],
+    "translation": "Kan borden en labels niet laden"
+  },
   "d196_6": {
     "message": "Unable to move board",
     "placeholders": {},
@@ -13431,7 +13491,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        183
+        226
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -13639,7 +13699,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        153
+        196
       ]
     ],
     "translation": "Kan webhook niet bijwerken"
@@ -14132,7 +14192,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        266
+        318
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -14164,7 +14224,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        31
+        32
       ]
     ],
     "translation": "URL mag niet langer zijn dan 2048 tekens"
@@ -14220,7 +14280,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        292
+        344
       ]
     ],
     "translation": "Wordt gebruikt om webhook-payloads te ondertekenen voor verificatie. Laat leeg om het bestaande geheim te behouden."
@@ -14430,7 +14490,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        120
+        163
       ]
     ],
     "translation": "Webhook aangemaakt"
@@ -14442,7 +14502,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        121
+        164
       ]
     ],
     "translation": "Webhook succesvol aangemaakt"
@@ -14478,7 +14538,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        26
+        27
       ]
     ],
     "translation": "Webhooknaam mag niet langer zijn dan 255 tekens"
@@ -14490,7 +14550,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        25
+        26
       ]
     ],
     "translation": "Webhooknaam is verplicht"
@@ -14514,7 +14574,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        175
+        218
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -14530,7 +14590,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        145
+        188
       ]
     ],
     "translation": "Webhook bijgewerkt"
@@ -14542,7 +14602,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        146
+        189
       ]
     ],
     "translation": "Webhook succesvol bijgewerkt"
@@ -14554,7 +14614,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        29
+        30
       ]
     ],
     "translation": "Webhook-URL is verplicht"

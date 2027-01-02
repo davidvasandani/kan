@@ -194,14 +194,16 @@ async function releaseCards(
     input.boardId,
     candidates.map(({ id }) => id),
   );
-  const released = candidates.filter(({ id }) => !stillBlocked.has(id));
-
-  for (const card of released) {
-    await reorderInTransaction(tx, {
+  const released: typeof candidates = [];
+  for (const card of candidates) {
+    if (stillBlocked.has(card.id)) continue;
+    const moved = await reorderInTransaction(tx, {
       cardId: card.id,
       newListId: destination.id,
+      expectedListId: card.listId,
       slot: {},
     });
+    if (moved) released.push(card);
   }
   if (released.length) {
     await cardActivityRepo.bulkCreate(
@@ -312,6 +314,7 @@ export const moveCard = (
   input: {
     cardPublicId: string;
     boardId: number;
+    expectedListId?: number;
     target: { boardId: number; listId: number } | undefined;
     slot: Slot;
     userId: string;
@@ -325,6 +328,16 @@ export const moveCard = (
       throw new CardDependencyError(
         "The card moved or was archived. Refresh and try again.",
       );
+    }
+    if (
+      input.expectedListId !== undefined &&
+      card.listId !== input.expectedListId
+    ) {
+      return {
+        result: undefined,
+        relatedPublicIds: [],
+        fromListId: card.listId,
+      };
     }
     const listId = input.target?.listId ?? card.listId;
     const [list] = await tx
@@ -356,9 +369,10 @@ export const moveCard = (
     const result = await reorderInTransaction(tx, {
       cardId: card.id,
       newListId: input.target?.listId,
+      expectedListId: card.listId,
       slot: input.slot,
     });
-    if (doneChanged && isDone(list.name)) {
+    if (result && doneChanged && isDone(list.name)) {
       const dependents = await tx
         .select({ cardId: cardDependencies.cardId })
         .from(cardDependencies)

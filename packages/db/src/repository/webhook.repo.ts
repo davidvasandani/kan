@@ -1,18 +1,100 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import type { dbClient } from "@kan/db/client";
-import { workspaceWebhooks } from "@kan/db/schema";
+import {
+  boards,
+  labels,
+  webhookEvents,
+  workspaceWebhooks,
+} from "@kan/db/schema";
 import { generateUID } from "@kan/shared/utils";
 
 import type { WebhookEvent } from "../schema/webhooks";
 
-function parseEvents(raw: string): WebhookEvent[] {
-  return JSON.parse(raw) as WebhookEvent[];
+export interface WebhookFilters {
+  boardPublicId: string | null;
+  labelPublicId: string | null;
 }
+
+type Subscription = WebhookFilters & { events: WebhookEvent[] };
+
+function serializeSubscription({
+  events,
+  boardPublicId = null,
+  labelPublicId = null,
+}: Partial<WebhookFilters> & { events: WebhookEvent[] }) {
+  // An older sender checks array.includes(event). Nest scoped events so it
+  // skips the subscription instead of sending workspace-wide during rollback.
+  return JSON.stringify(
+    boardPublicId || labelPublicId
+      ? [{ events, boardPublicId, labelPublicId }]
+      : events,
+  );
+}
+
+function isEventList(value: unknown): value is WebhookEvent[] {
+  return (
+    Array.isArray(value) &&
+    value.every((event) => webhookEvents.some((name) => name === event))
+  );
+}
+
+function isFilter(value: unknown): value is string | null {
+  return value === null || (typeof value === "string" && value.length === 12);
+}
+
+function parseSubscription(raw: string): Subscription {
+  const data: unknown = JSON.parse(raw);
+  if (isEventList(data))
+    return { events: data, boardPublicId: null, labelPublicId: null };
+  if (Array.isArray(data) && data.length === 1) {
+    const entry = data[0] as Partial<Subscription> | null;
+    if (
+      entry &&
+      isEventList(entry.events) &&
+      isFilter(entry.boardPublicId) &&
+      isFilter(entry.labelPublicId) &&
+      (entry.boardPublicId || entry.labelPublicId)
+    )
+      return {
+        events: entry.events,
+        boardPublicId: entry.boardPublicId,
+        labelPublicId: entry.labelPublicId,
+      };
+  }
+  throw new Error("Invalid webhook subscription");
+}
+
+export const findFilterBoard = async (
+  db: dbClient,
+  workspaceId: number,
+  { boardPublicId, labelPublicId }: WebhookFilters,
+) => {
+  const [board] = await db
+    .select({
+      id: boards.id,
+      type: boards.type,
+      workspaceId: boards.workspaceId,
+    })
+    .from(boards)
+    .leftJoin(labels, eq(labels.boardId, boards.id))
+    .where(
+      and(
+        eq(boards.workspaceId, workspaceId),
+        isNull(boards.deletedAt),
+        boardPublicId ? eq(boards.publicId, boardPublicId) : undefined,
+        labelPublicId
+          ? and(eq(labels.publicId, labelPublicId), isNull(labels.deletedAt))
+          : undefined,
+      ),
+    )
+    .limit(1);
+  return board;
+};
 
 export const create = async (
   db: dbClient,
-  webhookInput: {
+  webhookInput: Partial<WebhookFilters> & {
     workspaceId: number;
     name: string;
     url: string;
@@ -29,7 +111,7 @@ export const create = async (
       name: webhookInput.name,
       url: webhookInput.url,
       secret: webhookInput.secret,
-      events: JSON.stringify(webhookInput.events),
+      events: serializeSubscription(webhookInput),
       createdBy: webhookInput.createdBy,
     })
     .returning({
@@ -44,7 +126,7 @@ export const create = async (
   return webhook
     ? {
         ...webhook,
-        events: parseEvents(webhook.events),
+        ...parseSubscription(webhook.events),
       }
     : null;
 };
@@ -52,27 +134,67 @@ export const create = async (
 export const update = async (
   db: dbClient,
   webhookPublicId: string,
-  webhookInput: {
+  webhookInput: Partial<WebhookFilters> & {
     name?: string;
     url?: string;
     secret?: string;
     events?: WebhookEvent[];
     active?: boolean;
+    previous?: Subscription;
+    expectedUpdatedAt?: Date | null;
   },
 ) => {
+  const changesSubscription =
+    webhookInput.events !== undefined ||
+    webhookInput.boardPublicId !== undefined ||
+    webhookInput.labelPublicId !== undefined;
+  const previous = changesSubscription
+    ? (webhookInput.previous ?? (await getByPublicId(db, webhookPublicId)))
+    : null;
+  if (changesSubscription && !previous) return null;
+  const subscription = previous
+    ? serializeSubscription({
+        events: webhookInput.events ?? previous.events,
+        boardPublicId:
+          webhookInput.boardPublicId === undefined
+            ? previous.boardPublicId
+            : webhookInput.boardPublicId,
+        labelPublicId:
+          webhookInput.labelPublicId === undefined
+            ? previous.labelPublicId
+            : webhookInput.labelPublicId,
+      })
+    : undefined;
+
   const [result] = await db
     .update(workspaceWebhooks)
     .set({
       name: webhookInput.name,
       url: webhookInput.url,
       secret: webhookInput.secret,
-      events: webhookInput.events
-        ? JSON.stringify(webhookInput.events)
-        : undefined,
+      events: subscription,
       active: webhookInput.active,
-      updatedAt: new Date(),
+      updatedAt: new Date(
+        Math.max(
+          Date.now(),
+          (webhookInput.expectedUpdatedAt?.getTime() ?? 0) + 1,
+        ),
+      ),
     })
-    .where(eq(workspaceWebhooks.publicId, webhookPublicId))
+    .where(
+      and(
+        eq(workspaceWebhooks.publicId, webhookPublicId),
+        webhookInput.expectedUpdatedAt === undefined
+          ? undefined
+          : webhookInput.expectedUpdatedAt === null
+            ? isNull(workspaceWebhooks.updatedAt)
+            : eq(workspaceWebhooks.updatedAt, webhookInput.expectedUpdatedAt),
+        // Never overwrite a concurrent scope edit with a stale partial patch.
+        previous
+          ? eq(workspaceWebhooks.events, serializeSubscription(previous))
+          : undefined,
+      ),
+    )
     .returning({
       publicId: workspaceWebhooks.publicId,
       name: workspaceWebhooks.name,
@@ -86,7 +208,7 @@ export const update = async (
   return result
     ? {
         ...result,
-        events: parseEvents(result.events),
+        ...parseSubscription(result.events),
       }
     : null;
 };
@@ -111,7 +233,7 @@ export const getByPublicId = async (db: dbClient, webhookPublicId: string) => {
   return result
     ? {
         ...result,
-        events: parseEvents(result.events),
+        ...parseSubscription(result.events),
       }
     : null;
 };
@@ -135,7 +257,7 @@ export const getAllByWorkspaceId = async (
 
   return results.map((webhook) => ({
     ...webhook,
-    events: parseEvents(webhook.events),
+    ...parseSubscription(webhook.events),
   }));
 };
 
@@ -163,7 +285,7 @@ export const getActiveByWorkspaceId = async (
 
   return results.map((webhook) => ({
     ...webhook,
-    events: parseEvents(webhook.events),
+    ...parseSubscription(webhook.events),
   }));
 };
 

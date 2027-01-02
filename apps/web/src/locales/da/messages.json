@@ -542,7 +542,7 @@
       ],
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        348
+        482
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -1184,6 +1184,18 @@
     ],
     "translation": ""
   },
+  "me3LEG": {
+    "message": "All boards",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        374
+      ]
+    ],
+    "translation": "Alle tavler"
+  },
   "h2ztFt": {
     "message": "All Free features +",
     "placeholders": {},
@@ -1352,6 +1364,18 @@
       ]
     ],
     "translation": "Årligt"
+  },
+  "VAmJyA": {
+    "message": "Any label",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        405
+      ]
+    ],
+    "translation": "Alle etiketter"
   },
   "3bqt9U": {
     "message": "Anyone with this link can join your workspace",
@@ -2072,6 +2096,10 @@
       [
         "src/views/public/board/index.tsx",
         122
+      ],
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        350
       ]
     ],
     "translation": "Tavle"
@@ -4214,7 +4242,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        372
+        506
       ]
     ],
     "translation": "Opret webhook"
@@ -5226,7 +5254,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        237
+        289
       ]
     ],
     "translation": "Rediger webhook"
@@ -5411,7 +5439,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        285
+        337
       ]
     ],
     "translation": "Indtast ny hemmelighed for at opdatere"
@@ -5744,7 +5772,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        298
+        432
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -5858,7 +5886,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        131
+        174
       ]
     ],
     "translation": "Webhooken kunne ikke oprettes"
@@ -5910,7 +5938,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        186
+        229
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -5926,7 +5954,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        156
+        199
       ]
     ],
     "translation": "Webhooken kunne ikke opdateres"
@@ -6729,7 +6757,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        286
+        338
       ]
     ],
     "translation": "HMAC-hemmelighed til signaturverificering"
@@ -7455,6 +7483,18 @@
     ],
     "translation": "Tastaturgenveje"
   },
+  "87a_t_": {
+    "message": "Label",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        390
+      ]
+    ],
+    "translation": "Etiket"
+  },
   "h8DugX": {
     "message": "Labels",
     "placeholders": {},
@@ -7819,6 +7859,14 @@
       [
         "src/views/card/components/ActivityList.tsx",
         662
+      ],
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        374
+      ],
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        405
       ]
     ],
     "translation": "Indlæser..."
@@ -8313,7 +8361,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        258
+        310
       ]
     ],
     "translation": "Min webhook"
@@ -8337,7 +8385,7 @@
       ],
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        254
+        306
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -8557,7 +8605,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        237
+        289
       ]
     ],
     "translation": "Ny webhook"
@@ -9586,7 +9634,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        30
+        31
       ]
     ],
     "translation": "Indtast en gyldig URL"
@@ -10726,7 +10774,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        372
+        506
       ]
     ],
     "translation": "Gem ændringer"
@@ -10866,7 +10914,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        278
+        330
       ]
     ],
     "translation": "Hemmelighed (valgfrit)"
@@ -10878,7 +10926,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        34
+        35
       ]
     ],
     "translation": "Hemmeligheden må højst være 512 tegn"
@@ -11008,7 +11056,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        38
+        41
       ]
     ],
     "translation": "Vælg mindst én hændelse"
@@ -11134,7 +11182,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        366
+        500
       ]
     ],
     "translation": "Send test"
@@ -12104,7 +12152,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        174
+        217
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -12120,7 +12168,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        168
+        211
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -12136,7 +12184,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        169
+        212
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -13112,7 +13160,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        128
+        171
       ]
     ],
     "translation": "Kunne ikke oprette webhook"
@@ -13245,6 +13293,18 @@
     ],
     "translation": ""
   },
+  "9Ut6AH": {
+    "message": "Unable to load boards and labels",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/settings/components/NewWebhookModal.tsx",
+        427
+      ]
+    ],
+    "translation": "Kunne ikke indlæse tavler og etiketter"
+  },
   "d196_6": {
     "message": "Unable to move board",
     "placeholders": {},
@@ -13353,7 +13413,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        183
+        226
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -13561,7 +13621,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        153
+        196
       ]
     ],
     "translation": "Kunne ikke opdatere webhook"
@@ -14037,7 +14097,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        266
+        318
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -14069,7 +14129,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        31
+        32
       ]
     ],
     "translation": "URL må højst være 2048 tegn"
@@ -14125,7 +14185,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        292
+        344
       ]
     ],
     "translation": "Bruges til at signere webhook-payloads til verificering. Lad feltet være tomt for at beholde den eksisterende hemmelighed."
@@ -14322,7 +14382,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        120
+        163
       ]
     ],
     "translation": "Webhook oprettet"
@@ -14334,7 +14394,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        121
+        164
       ]
     ],
     "translation": "Webhooken blev oprettet"
@@ -14370,7 +14430,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        26
+        27
       ]
     ],
     "translation": "Webhookens navn må højst være 255 tegn"
@@ -14382,7 +14442,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        25
+        26
       ]
     ],
     "translation": "Webhookens navn er påkrævet"
@@ -14406,7 +14466,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        175
+        218
       ],
       [
         "src/views/settings/components/WebhookList.tsx",
@@ -14422,7 +14482,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        145
+        188
       ]
     ],
     "translation": "Webhook opdateret"
@@ -14434,7 +14494,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        146
+        189
       ]
     ],
     "translation": "Webhooken blev opdateret"
@@ -14446,7 +14506,7 @@
     "origin": [
       [
         "src/views/settings/components/NewWebhookModal.tsx",
-        29
+        30
       ]
     ],
     "translation": "Webhook-URL er påkrævet"
