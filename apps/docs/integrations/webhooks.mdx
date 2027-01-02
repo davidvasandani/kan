@@ -17,6 +17,22 @@ Workspace admins manage webhooks in **Settings → Webhooks**.
 | `card.archived`   | A card is archived                              |
 | `card.unarchived` | A card is unarchived                            |
 | `card.deleted`    | A card is deleted                               |
+| `card.label.added` | A label is attached to a card |
+| `card.label.removed` | A label is removed from a card |
+| `card.comment.created` | Someone comments on a card |
+| `card.comment.updated` | Someone edits a comment |
+| `card.comment.deleted` | Someone deletes a comment |
+
+## Filters
+
+![New webhook with board and label filters](/images/webhook-filters.png)
+
+
+Choose a board, a label, or both. A delivery must match the selected event and every filter. Labels belong to one board, even when labels on different boards share a name. Removing the selected label still matches that removal. Moves use the destination board. Leave both filters empty to receive selected events across the workspace.
+
+For REST, use `POST /workspaces/{workspacePublicId}/webhooks/subscriptions` and `PATCH /workspaces/{workspacePublicId}/webhooks/{webhookPublicId}/subscription`. Older servers reject these paths, so they cannot silently ignore a filter. The API and MCP accept `boardPublicId` and `labelPublicId`. Omit either field on update to keep its value or send `null` to clear it. The manual test sends a sample regardless of your filters.
+
+Label events include `data.label` with `publicId` and `name`. Comment events include `data.comment.publicId`. Creation and edits also include `data.comment.text`, which can contain HTML. Only subscribe trusted receivers to comment content. Existing webhooks keep their selected events.
 
 ## Add a webhook
 
@@ -29,7 +45,7 @@ Workspace admins manage webhooks in **Settings → Webhooks**.
   </Tab>
   <Tab title="API">
     ```bash
-    curl -X POST https://kan.bn/api/v1/workspaces/$WORKSPACE/webhooks \
+    curl -X POST https://kan.bn/api/v1/workspaces/$WORKSPACE/webhooks/subscriptions \
       -H "Authorization: Bearer $KAN_API_KEY" -H "content-type: application/json" \
       -d '{"name": "Slack", "url": "https://example.com/kan", "secret": "'$SECRET'", "events": ["card.created", "card.moved"]}'
     ```
@@ -100,3 +116,9 @@ const valid =
 ```
 
 Sign the body exactly as it arrived. Parsing and re-serialising the JSON changes it, and the signature won't match.
+
+## Upgrading a self-hosted instance
+
+Finish upgrading every API process before saving filters or subscribing to label and comment events. Older versions cannot list webhooks with these settings. They skip filtered deliveries and can discard filters if an older client replaces the event list through an older API.
+
+Before downgrading, stop webhook edits and record the settings of affected webhooks securely. On the current version, pause those webhooks, clear both filters and select only original card events. Keep them paused through the downgrade. Restore their filters and events after upgrading all API processes again, then enable only the ones that were active.

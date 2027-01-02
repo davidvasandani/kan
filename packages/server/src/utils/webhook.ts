@@ -14,12 +14,17 @@ const log = createLogger("webhook");
 
 export type WebhookEventType = WebhookEvent;
 
+export interface WebhookDetails {
+  label?: { publicId: string; name: string };
+  comment?: { publicId: string; text?: string };
+}
+
 export interface WebhookPayload {
   // Unique per event, so receivers can drop duplicates.
   id: string;
   event: WebhookEventType;
   timestamp: string;
-  data: {
+  data: WebhookDetails & {
     card: {
       publicId: string;
       title: string;
@@ -308,41 +313,45 @@ export async function sendWebhooksForWorkspace(
   db: dbClient,
   workspaceId: number,
   payload: WebhookPayload,
+  labelPublicIds: readonly string[] = [],
+  relatedEvents: readonly WebhookPayload[] = [],
 ): Promise<void> {
   try {
     const allWebhooks = await webhookRepo.getActiveByWorkspaceId(
       db,
       workspaceId,
     );
-    const webhooksForEvent = allWebhooks.filter((w) =>
-      w.events.includes(payload.event),
-    );
-
-    const promises = webhooksForEvent.map((webhook) =>
-      sendWebhookToUrl(webhook.url, webhook.secret ?? undefined, payload).then(
-        (result) => {
-          if (!result.success) {
+    // Initial label assignments share one subscription lookup with creation.
+    const promises = [payload, ...relatedEvents].flatMap((event) =>
+      allWebhooks
+        .filter(
+          (w) =>
+            w.events.includes(event.event) &&
+            (!w.boardPublicId ||
+              w.boardPublicId === event.data.card.boardPublicId) &&
+            (!w.labelPublicId ||
+              labelPublicIds.includes(w.labelPublicId) ||
+              (event.event === "card.label.removed" &&
+                w.labelPublicId === event.data.label?.publicId)),
+        )
+        .map(async (webhook) => {
+          const result = await sendWebhookToUrl(
+            webhook.url,
+            webhook.secret ?? undefined,
+            event,
+          );
+          const fields = {
+            url: webhook.url,
+            event: event.event,
+            statusCode: result.statusCode,
+          };
+          if (!result.success)
             log.error(
-              {
-                url: webhook.url,
-                event: payload.event,
-                error: result.error,
-                statusCode: result.statusCode,
-              },
+              { ...fields, error: result.error },
               "Webhook delivery failed",
             );
-          } else {
-            log.info(
-              {
-                url: webhook.url,
-                event: payload.event,
-                statusCode: result.statusCode,
-              },
-              "Webhook delivered",
-            );
-          }
-        },
-      ),
+          else log.info(fields, "Webhook delivered");
+        }),
     );
 
     await Promise.allSettled(promises);
@@ -363,7 +372,7 @@ export function createCardWebhookPayload(
     dueDate?: Date | null;
     listPublicId: string;
   },
-  context: {
+  context: WebhookDetails & {
     boardPublicId: string;
     boardName?: string;
     listName?: string;
@@ -395,6 +404,8 @@ export function createCardWebhookPayload(
         : undefined,
       user: context.user,
       changes: context.changes,
+      label: context.label,
+      comment: context.comment,
     },
   };
 }

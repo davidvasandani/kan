@@ -121,12 +121,16 @@ export class LabelService {
       type: label.boardType,
     });
 
-    await cardRepo.hardDeleteAllCardLabelRelationships(db, label.id);
-
-    await labelRepo.softDelete(db, {
-      labelId: label.id,
-      deletedAt: new Date(),
-      deletedBy: input.userId,
+    // Assignments lock the active label for share. Mark it deleted before
+    // clearing links so a racing assignment cannot leave a dangling link.
+    await db.transaction(async (tx) => {
+      const client = tx as unknown as typeof db;
+      await labelRepo.softDelete(client, {
+        labelId: label.id,
+        deletedAt: new Date(),
+        deletedBy: input.userId,
+      });
+      await cardRepo.hardDeleteAllCardLabelRelationships(client, label.id);
     });
 
     publishBoardChange(label.boardId);

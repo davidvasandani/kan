@@ -199,6 +199,12 @@ describe("card archive", () => {
     });
 
     expect(deleted).toHaveLength(2);
+    expect(await cardRepo.lockForActivity(db, "cardaaaaaaaa", boardId)).toBe(
+      true,
+    );
+    expect(await cardRepo.lockForActivity(db, "cardbbbbbbbb", boardId)).toBe(
+      false,
+    );
     expect(await archived()).toEqual(["a"]);
     expect(await unarchive(0)).toMatchObject({ publicId: "list12345670" });
     expect(await onBoard()).toEqual([["a0"]]);

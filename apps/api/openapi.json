@@ -4709,7 +4709,9 @@
         "tags": [
           "Webhooks"
         ]
-      },
+      }
+    },
+    "/workspaces/{workspacePublicId}/webhooks/subscriptions": {
       "post": {
         "operationId": "createWebhook",
         "parameters": [
@@ -4824,6 +4826,56 @@
           "Webhooks"
         ]
       },
+      "delete": {
+        "operationId": "deleteWebhook",
+        "parameters": [
+          {
+            "name": "workspacePublicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "webhookPublicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Delete a webhook",
+        "tags": [
+          "Webhooks"
+        ]
+      }
+    },
+    "/workspaces/{workspacePublicId}/webhooks/{webhookPublicId}/subscription": {
       "patch": {
         "operationId": "updateWebhook",
         "parameters": [
@@ -4885,54 +4937,6 @@
           }
         ],
         "summary": "Update a webhook",
-        "tags": [
-          "Webhooks"
-        ]
-      },
-      "delete": {
-        "operationId": "deleteWebhook",
-        "parameters": [
-          {
-            "name": "workspacePublicId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "webhookPublicId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "apiKey": []
-          }
-        ],
-        "summary": "Delete a webhook",
         "tags": [
           "Webhooks"
         ]
@@ -8743,6 +8747,20 @@
             "items": {
               "type": "object",
               "properties": {
+                "boardPublicId": {
+                  "type": "string",
+                  "minLength": 12,
+                  "maxLength": 12,
+                  "description": "Only send events on this board. Set null to clear.",
+                  "nullable": true
+                },
+                "labelPublicId": {
+                  "type": "string",
+                  "minLength": 12,
+                  "maxLength": 12,
+                  "description": "Only send events for cards with this label, including removal. Set null to clear.",
+                  "nullable": true
+                },
                 "publicId": {
                   "type": "string"
                 },
@@ -8762,7 +8780,12 @@
                       "card.moved",
                       "card.archived",
                       "card.unarchived",
-                      "card.deleted"
+                      "card.deleted",
+                      "card.label.added",
+                      "card.label.removed",
+                      "card.comment.created",
+                      "card.comment.updated",
+                      "card.comment.deleted"
                     ]
                   }
                 },
@@ -8782,6 +8805,8 @@
                 }
               },
               "required": [
+                "boardPublicId",
+                "labelPublicId",
                 "publicId",
                 "name",
                 "url",
@@ -8801,6 +8826,20 @@
       "CreateWebhookDto": {
         "type": "object",
         "properties": {
+          "boardPublicId": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 12,
+            "description": "Only send events on this board. Set null to clear.",
+            "nullable": true
+          },
+          "labelPublicId": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 12,
+            "description": "Only send events for cards with this label, including removal. Set null to clear.",
+            "nullable": true
+          },
           "name": {
             "type": "string",
             "minLength": 1,
@@ -8827,7 +8866,12 @@
                 "card.moved",
                 "card.archived",
                 "card.unarchived",
-                "card.deleted"
+                "card.deleted",
+                "card.label.added",
+                "card.label.removed",
+                "card.comment.created",
+                "card.comment.updated",
+                "card.comment.deleted"
               ]
             },
             "description": "Card events to send, e.g. ['card.created', 'card.moved']."
@@ -8842,6 +8886,20 @@
       "WebhookResponseDto_Output": {
         "type": "object",
         "properties": {
+          "boardPublicId": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 12,
+            "description": "Only send events on this board. Set null to clear.",
+            "nullable": true
+          },
+          "labelPublicId": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 12,
+            "description": "Only send events for cards with this label, including removal. Set null to clear.",
+            "nullable": true
+          },
           "publicId": {
             "type": "string"
           },
@@ -8861,7 +8919,12 @@
                 "card.moved",
                 "card.archived",
                 "card.unarchived",
-                "card.deleted"
+                "card.deleted",
+                "card.label.added",
+                "card.label.removed",
+                "card.comment.created",
+                "card.comment.updated",
+                "card.comment.deleted"
               ]
             }
           },
@@ -8881,6 +8944,8 @@
           }
         },
         "required": [
+          "boardPublicId",
+          "labelPublicId",
           "publicId",
           "name",
           "url",
@@ -8893,6 +8958,27 @@
       "UpdateWebhookDto": {
         "type": "object",
         "properties": {
+          "boardPublicId": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 12,
+            "description": "Only send events on this board. Set null to clear.",
+            "nullable": true
+          },
+          "labelPublicId": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 12,
+            "description": "Only send events for cards with this label, including removal. Set null to clear.",
+            "nullable": true
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "Last seen updatedAt. Reject the edit if the webhook changed.",
+            "nullable": true
+          },
           "name": {
             "description": "New label for the webhook.",
             "type": "string",
@@ -8920,7 +9006,12 @@
                 "card.moved",
                 "card.archived",
                 "card.unarchived",
-                "card.deleted"
+                "card.deleted",
+                "card.label.added",
+                "card.label.removed",
+                "card.comment.created",
+                "card.comment.updated",
+                "card.comment.deleted"
               ]
             }
           },

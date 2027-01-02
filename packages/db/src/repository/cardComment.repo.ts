@@ -88,7 +88,7 @@ export const update = async (
       comment: commentInput.comment,
       updatedAt: new Date(),
     })
-    .where(eq(comments.id, commentInput.id))
+    .where(and(eq(comments.id, commentInput.id), isNull(comments.deletedAt)))
     .returning({
       id: comments.id,
       publicId: comments.publicId,
@@ -109,7 +109,7 @@ export const softDelete = async (
   const [result] = await db
     .update(comments)
     .set({ deletedAt: args.deletedAt, deletedBy: args.deletedBy })
-    .where(eq(comments.id, args.commentId))
+    .where(and(eq(comments.id, args.commentId), isNull(comments.deletedAt)))
     .returning({ id: comments.id });
 
   return result;

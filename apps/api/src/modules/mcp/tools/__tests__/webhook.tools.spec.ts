@@ -41,7 +41,9 @@ describe("WebhookTools", () => {
       publicId: "webhook_12345",
       name: "Slack",
       url: "https://example.com",
-      events: ["card.created"],
+      events: ["card.comment.created"],
+      boardPublicId: "board0000001",
+      labelPublicId: null,
       active: true,
       createdAt: "2026-12-01T00:00:00.000Z",
       updatedAt: null,
@@ -56,7 +58,7 @@ describe("WebhookTools", () => {
       undefined,
       { user },
     );
-    await tools.getWebhook(ids, undefined, { user });
+    expect(await tools.getWebhook(ids, undefined, { user })).toEqual(webhook);
     await tools.deleteWebhook(ids, undefined, { user });
     await tools.testWebhook(ids, undefined, { user });
 

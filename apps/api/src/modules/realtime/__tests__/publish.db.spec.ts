@@ -66,6 +66,7 @@ const PRIVATE = [
   "cardAndLabel",
   "cardAndMember",
   "sendCardWebhook",
+  "sendCreationWebhooks",
   "assertCanEditCard",
   "keyPrefix",
   "bucket",

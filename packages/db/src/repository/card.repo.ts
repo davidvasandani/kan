@@ -9,6 +9,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  or,
   sql,
 } from "drizzle-orm";
 import { generateKeyBetween } from "fractional-indexing";
@@ -200,7 +201,9 @@ export const assertCardLabelBoardsMatch = async (
     const labelBoards = await tx
       .select({ labelId: labels.id, boardId: labels.boardId })
       .from(labels)
-      .where(inArray(labels.id, labelIds));
+      .where(and(inArray(labels.id, labelIds), isNull(labels.deletedAt)))
+      .orderBy(labels.id)
+      .for("share");
 
     const boardOfCard = new Map(cardBoards.map((r) => [r.cardId, r.boardId]));
     const boardOfLabel = new Map(
@@ -310,6 +313,29 @@ export const update = async (
   return result;
 };
 
+// A comment and a label change must agree on which happened first.
+// Lock the card before writing, then read routing data in a new statement.
+export const lockForActivity = async (
+  db: dbClient,
+  publicId: string,
+  boardId: number,
+) => {
+  const [row] = await db
+    .select({ id: cards.id })
+    .from(cards)
+    .innerJoin(lists, eq(lists.id, cards.listId))
+    .where(
+      and(
+        eq(cards.publicId, publicId),
+        isNull(cards.deletedAt),
+        eq(lists.boardId, boardId),
+        or(isNull(lists.deletedAt), isNotNull(cards.archivedAt)),
+      ),
+    )
+    .for("update", { of: cards });
+  return !!row;
+};
+
 export const getByPublicId = (db: dbClient, cardPublicId: string) => {
   return db.query.cards.findFirst({
     columns: {
@@ -323,11 +349,16 @@ export const getByPublicId = (db: dbClient, cardPublicId: string) => {
       deletedAt: true,
     },
     with: {
-      list: {
-        columns: {
-          publicId: true,
-          name: true,
+      labels: {
+        columns: {},
+        with: {
+          label: {
+            columns: { publicId: true, boardId: true, deletedAt: true },
+          },
         },
+      },
+      list: {
+        columns: { publicId: true, name: true, boardId: true },
       },
     },
     where: eq(cards.publicId, cardPublicId),
@@ -655,6 +686,7 @@ export const reorder = async (
   db: dbClient,
   args: {
     newListId: number | undefined;
+    expectedListId?: number;
     slot: Slot;
     cardId: number;
   },
@@ -678,7 +710,7 @@ export const reorder = async (
       if (!list) throw new Error(`List not found for ID ${args.newListId}`);
     }
 
-    await tx
+    const [moved] = await tx
       .update(cards)
       .set({
         listId,
@@ -686,8 +718,16 @@ export const reorder = async (
           ...(await neighbours(tx, listId, args.slot, card.id)),
         ),
       })
-      .where(eq(cards.id, card.id));
+      .where(
+        and(
+          eq(cards.id, card.id),
+          activeCard,
+          eq(cards.listId, args.expectedListId ?? card.listId),
+        ),
+      )
+      .returning({ id: cards.id });
 
+    if (!moved) return undefined;
     const updatedCard = await tx.query.cards.findFirst({
       columns: {
         id: true,
@@ -902,17 +942,27 @@ export const hardDeleteCardLabelRelationship = async (
   db: dbClient,
   args: { cardId: number; labelId: number },
 ) => {
-  const [result] = await db
-    .delete(cardsToLabels)
-    .where(
-      and(
-        eq(cardsToLabels.cardId, args.cardId),
-        eq(cardsToLabels.labelId, args.labelId),
-      ),
-    )
-    .returning();
+  return db.transaction(async (tx) => {
+    // Match assignment lock order. The activity insert also references the
+    // card, so taking the relationship lock first can deadlock a re-add.
+    const [card] = await tx
+      .select({ id: cards.id })
+      .from(cards)
+      .where(and(eq(cards.id, args.cardId), isNull(cards.deletedAt)))
+      .for("update");
+    if (!card) return undefined;
+    const [result] = await tx
+      .delete(cardsToLabels)
+      .where(
+        and(
+          eq(cardsToLabels.cardId, args.cardId),
+          eq(cardsToLabels.labelId, args.labelId),
+        ),
+      )
+      .returning();
 
-  return result;
+    return result;
+  });
 };
 
 export const hardDeleteAllCardLabelRelationships = async (

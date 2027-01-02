@@ -115,6 +115,54 @@ describe("card label board scoping", () => {
   });
 
   describe("createCardLabelRelationship", () => {
+    it("only resolves a deleted label for cleanup on a linked card", async () => {
+      const ids = { cardId: cardOnBoardB.id, labelId: labelOnBoardB.id };
+      await cardRepo.createCardLabelRelationship(db, ids);
+      const [deleted] = await db
+        .update(schema.labels)
+        .set({ deletedAt: new Date() })
+        .where(eq(schema.labels.id, ids.labelId))
+        .returning();
+      expect(
+        await labelRepo.getByPublicId(db, deleted!.publicId),
+      ).toBeUndefined();
+      expect(
+        await labelRepo.getByPublicId(db, deleted!.publicId, ids.cardId + 1),
+      ).toBeUndefined();
+      expect(
+        await labelRepo.getByPublicId(db, deleted!.publicId, ids.cardId),
+      ).toMatchObject({ id: ids.labelId });
+    });
+
+    it("rejects a label deleted after the initial lookup", async () => {
+      await db
+        .update(schema.labels)
+        .set({ deletedAt: new Date() })
+        .where(eq(schema.labels.id, labelOnBoardB.id));
+      await expect(
+        cardRepo.bulkCreateCardLabelRelationships(db, [
+          {
+            cardId: cardOnBoardB.id,
+            labelId: labelOnBoardB.id,
+          },
+        ]),
+      ).rejects.toMatchObject({ violation: "label_not_found" });
+    });
+
+    it("returns the removed relationship exactly once before a re-add", async () => {
+      const ids = { cardId: cardOnBoardB.id, labelId: labelOnBoardB.id };
+      await cardRepo.createCardLabelRelationship(db, ids);
+      expect(
+        await cardRepo.hardDeleteCardLabelRelationship(db, ids),
+      ).toMatchObject(ids);
+      expect(
+        await cardRepo.hardDeleteCardLabelRelationship(db, ids),
+      ).toBeUndefined();
+      expect(await cardRepo.createCardLabelRelationship(db, ids)).toMatchObject(
+        ids,
+      );
+    });
+
     it("links a label that belongs to the card's own board", async () => {
       const result = await cardRepo.createCardLabelRelationship(db, {
         cardId: cardOnBoardB.id,

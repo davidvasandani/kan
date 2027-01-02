@@ -2,13 +2,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { t } from "@lingui/core/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { HiXMark } from "react-icons/hi2";
 import { z } from "zod";
 
 import {
   getGetWebhooksQueryKey,
   useCreateWebhook,
+  useGetBoards,
   useTestWebhook,
   useUpdateWebhook,
 } from "@kan/api-client/hooks";
@@ -33,11 +34,20 @@ const newWebhookSchema = z.object({
     .string()
     .max(512, { message: t`Secret cannot exceed 512 characters` })
     .optional(),
+  boardPublicId: z.string().nullable(),
+  labelPublicId: z.string().nullable(),
   events: z
     .array(z.enum(webhookEvents))
     .min(1, { message: t`Select at least one event` }),
   active: z.boolean(),
 });
+
+// Comment content should only leave the workspace after explicit opt-in.
+const defaultEvents = webhookEvents.filter(
+  (event) => !event.startsWith("card.comment."),
+);
+const selectClass =
+  "mt-1 block h-9 w-full rounded-md border border-light-600 bg-white px-2 text-sm font-normal text-neutral-900 dark:border-dark-600 dark:bg-dark-100 dark:text-dark-1000";
 
 type WebhookFormData = z.infer<typeof newWebhookSchema>;
 
@@ -50,17 +60,15 @@ export function NewWebhookModal({
   workspacePublicId,
   isEdit = false,
 }: NewWebhookModalProps) {
-  const {
-    closeModal,
-    entityId: webhookPublicId,
-    getModalState,
-    clearModalState,
-  } = useModal();
+  const { closeModal, entityId: webhookPublicId, getModalState } = useModal();
   const { showPopup } = usePopup();
   const [isTestingWebhook, setIsTestingWebhook] = useState(false);
 
+  // WebhookList replaces the edit state on each open. An effect cleanup
+  // would lose the original filters and version on Strict Mode remounts.
   const modalState = isEdit
-    ? (getModalState("EDIT_WEBHOOK") as Partial<WebhookFormData> | undefined)
+    ? (getModalState("EDIT_WEBHOOK") as
+        (Partial<WebhookFormData> & { updatedAt?: string | null }) | undefined)
     : undefined;
 
   const queryClient = useQueryClient();
@@ -70,6 +78,7 @@ export function NewWebhookModal({
     handleSubmit,
     control,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<WebhookFormData>({
     resolver: zodResolver(newWebhookSchema),
@@ -77,7 +86,9 @@ export function NewWebhookModal({
       name: "",
       url: "",
       secret: "",
-      events: [...webhookEvents],
+      boardPublicId: null,
+      labelPublicId: null,
+      events: defaultEvents,
       active: true,
     },
   });
@@ -88,6 +99,8 @@ export function NewWebhookModal({
         name: modalState.name ?? "",
         url: modalState.url ?? "",
         secret: "",
+        boardPublicId: modalState.boardPublicId ?? null,
+        labelPublicId: modalState.labelPublicId ?? null,
         events: modalState.events ?? ["card.created"],
         active: modalState.active ?? true,
       });
@@ -96,19 +109,38 @@ export function NewWebhookModal({
         name: "",
         url: "",
         secret: "",
-        events: [...webhookEvents],
+        boardPublicId: null,
+        labelPublicId: null,
+        events: defaultEvents,
         active: true,
       });
     }
   }, [isEdit, webhookPublicId, modalState, reset]);
 
-  useEffect(() => {
-    return () => {
-      if (isEdit) {
-        clearModalState("EDIT_WEBHOOK");
-      }
-    };
-  }, [isEdit, clearModalState]);
+  const {
+    data: boards = [],
+    isLoading,
+    isError,
+  } = useGetBoards(
+    workspacePublicId,
+    { type: "regular", archived: "false" },
+    {
+      query: {
+        enabled: !!workspacePublicId,
+        select: (response) => response.data.results,
+      },
+    },
+  );
+  const boardId = useWatch({ control, name: "boardPublicId" });
+  const labelId = useWatch({ control, name: "labelPublicId" });
+  const labels = boards
+    .filter((board) => !boardId || board.publicId === boardId)
+    .flatMap((board) =>
+      board.labels.map((label) => ({
+        ...label,
+        boardName: board.name,
+      })),
+    );
 
   const createWebhookMutation = useCreateWebhook({
     mutation: {
@@ -201,6 +233,13 @@ export function NewWebhookModal({
           url: data.url,
           secret: data.secret || undefined,
           events: data.events,
+          ...(data.boardPublicId !== (modalState?.boardPublicId ?? null) && {
+            boardPublicId: data.boardPublicId,
+          }),
+          ...(data.labelPublicId !== (modalState?.labelPublicId ?? null) && {
+            labelPublicId: data.labelPublicId,
+          }),
+          expectedUpdatedAt: modalState?.updatedAt ?? null,
           active: data.active,
         },
       });
@@ -212,6 +251,8 @@ export function NewWebhookModal({
           url: data.url,
           secret: data.secret || undefined,
           events: data.events,
+          boardPublicId: data.boardPublicId,
+          labelPublicId: data.labelPublicId,
         },
       });
     }
@@ -293,6 +334,88 @@ export function NewWebhookModal({
             </p>
           </div>
 
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="min-w-0 text-sm font-medium text-light-900 dark:text-dark-900">
+              {t`Board`}
+              <Controller
+                control={control}
+                name="boardPublicId"
+                render={({ field }) => (
+                  <select
+                    {...field}
+                    className={selectClass}
+                    disabled={isLoading || isError}
+                    value={field.value ?? ""}
+                    onChange={(event) => {
+                      const next = event.target.value || null;
+                      field.onChange(next);
+                      if (
+                        next &&
+                        labelId &&
+                        !boards
+                          .find((board) => board.publicId === next)
+                          ?.labels.some((label) => label.publicId === labelId)
+                      )
+                        setValue("labelPublicId", null);
+                    }}
+                  >
+                    <option value="">
+                      {isLoading ? t`Loading...` : t`All boards`}
+                    </option>
+                    {boardId &&
+                      !boards.some((board) => board.publicId === boardId) && (
+                        <option value={boardId}>{boardId}</option>
+                      )}
+                    {boards.map((board) => (
+                      <option key={board.publicId} value={board.publicId}>
+                        {board.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              />
+            </label>
+            <label className="min-w-0 text-sm font-medium text-light-900 dark:text-dark-900">
+              {t`Label`}
+              <Controller
+                control={control}
+                name="labelPublicId"
+                render={({ field }) => (
+                  <select
+                    {...field}
+                    className={selectClass}
+                    disabled={isLoading || isError}
+                    value={field.value ?? ""}
+                    onChange={(event) =>
+                      field.onChange(event.target.value || null)
+                    }
+                  >
+                    <option value="">
+                      {isLoading ? t`Loading...` : t`Any label`}
+                    </option>
+                    {labelId &&
+                      !labels.some((label) => label.publicId === labelId) && (
+                        <option value={labelId}>{labelId}</option>
+                      )}
+                    {labels.map((label) => (
+                      <option key={label.publicId} value={label.publicId}>
+                        {boardId
+                          ? label.name
+                          : `${label.boardName} / ${label.name}`}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              />
+            </label>
+          </div>
+          {isError && (
+            <p
+              role="alert"
+              className="text-xs text-red-500"
+            >{t`Unable to load boards and labels`}</p>
+          )}
+
           <div>
             <label className="mb-2 block text-sm font-medium text-light-900 dark:text-dark-900">
               {t`Events`}
@@ -301,7 +424,7 @@ export function NewWebhookModal({
               name="events"
               control={control}
               render={({ field }) => (
-                <div className="space-y-2">
+                <div className="grid gap-2 sm:grid-cols-2">
                   {webhookEvents.map((event) => (
                     <label
                       key={event}
