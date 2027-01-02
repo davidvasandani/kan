@@ -1,8 +1,10 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import * as webhookRepo from "@kan/db/repository/webhook.repo";
-import { createTestDb, seedTestData } from "./test-db";
+import { boards, labels } from "@kan/db/schema";
+
 import type { TestDbClient } from "./test-db";
+import { createTestDb, seedTestData } from "./test-db";
 
 describe("webhook repository integration tests", () => {
   let db: TestDbClient;
@@ -14,6 +16,104 @@ describe("webhook repository integration tests", () => {
     const seeded = await seedTestData(db);
     testUser = seeded.user;
     testWorkspace = seeded.workspace;
+  });
+
+  it("resolves labels on their own workspace and board only", async () => {
+    const workspaceId = testWorkspace.id;
+    const boardPublicId = "board0000001";
+    const labelPublicId = "label0000001";
+    const [board] = await db
+      .insert(boards)
+      .values([
+        {
+          publicId: boardPublicId,
+          name: "Shopping",
+          slug: "shopping",
+          workspaceId,
+        },
+        {
+          publicId: "board0000002",
+          name: "Travel",
+          slug: "travel",
+          workspaceId,
+        },
+      ])
+      .returning();
+    await db.insert(labels).values({
+      publicId: labelPublicId,
+      boardId: board!.id,
+      name: "Urgent",
+      colourCode: "#ff0000",
+      createdBy: testUser.id,
+    });
+    const filters = { boardPublicId, labelPublicId };
+    expect(
+      await webhookRepo.findFilterBoard(db, workspaceId, filters),
+    ).toMatchObject({ id: board!.id });
+    expect(
+      await webhookRepo.findFilterBoard(db, workspaceId, {
+        ...filters,
+        boardPublicId: null,
+      }),
+    ).toMatchObject({ id: board!.id });
+    expect(
+      await webhookRepo.findFilterBoard(db, workspaceId, {
+        ...filters,
+        boardPublicId: "board0000002",
+      }),
+    ).toBeUndefined();
+    expect(
+      await webhookRepo.findFilterBoard(db, workspaceId + 1, filters),
+    ).toBeUndefined();
+    await db.update(labels).set({ deletedAt: new Date() });
+    expect(
+      await webhookRepo.findFilterBoard(db, workspaceId, filters),
+    ).toBeUndefined();
+  });
+
+  it("round trips scoped events, preserves omitted filters and rejects stale edits", async () => {
+    const filters = {
+      boardPublicId: "board0000001",
+      labelPublicId: "label0000001",
+    };
+    const hook = await webhookRepo.create(db, {
+      workspaceId: testWorkspace.id,
+      name: "Scoped",
+      url: "https://example.com/scoped",
+      events: ["card.label.removed"],
+      createdBy: testUser.id,
+      ...filters,
+    });
+    expect(hook).toMatchObject(filters);
+    const id = hook!.publicId;
+    const updated = await webhookRepo.update(db, id, {
+      events: ["card.comment.created"],
+    });
+    expect(updated).toMatchObject(filters);
+    expect(
+      await webhookRepo.update(db, id, {
+        previous: hook!,
+        boardPublicId: null,
+      }),
+    ).toBeNull();
+    expect(
+      await webhookRepo.getActiveByWorkspaceId(db, testWorkspace.id),
+    ).toMatchObject([{ ...filters, events: ["card.comment.created"] }]);
+    await webhookRepo.update(db, id, { labelPublicId: null });
+    expect(await webhookRepo.getByPublicId(db, id)).toMatchObject({
+      ...filters,
+      labelPublicId: null,
+    });
+    await webhookRepo.update(db, id, { boardPublicId: null });
+    expect(
+      await webhookRepo.getAllByWorkspaceId(db, testWorkspace.id),
+    ).toMatchObject([
+      {
+        boardPublicId: null,
+        labelPublicId: null,
+        events: ["card.comment.created"],
+      },
+    ]);
   });
 
   describe("create", () => {
@@ -91,7 +191,10 @@ describe("webhook repository integration tests", () => {
         createdBy: testUser.id,
       });
 
-      const webhooks = await webhookRepo.getAllByWorkspaceId(db, testWorkspace.id);
+      const webhooks = await webhookRepo.getAllByWorkspaceId(
+        db,
+        testWorkspace.id,
+      );
 
       expect(webhooks).toHaveLength(2);
       expect(webhooks.map((w) => w.name)).toContain("Webhook 1");
@@ -99,7 +202,10 @@ describe("webhook repository integration tests", () => {
     });
 
     it("returns empty array for workspace with no webhooks", async () => {
-      const webhooks = await webhookRepo.getAllByWorkspaceId(db, testWorkspace.id);
+      const webhooks = await webhookRepo.getAllByWorkspaceId(
+        db,
+        testWorkspace.id,
+      );
 
       expect(webhooks).toEqual([]);
     });
@@ -126,7 +232,10 @@ describe("webhook repository integration tests", () => {
       // Deactivate one webhook
       await webhookRepo.update(db, inactive!.publicId, { active: false });
 
-      const activeWebhooks = await webhookRepo.getActiveByWorkspaceId(db, testWorkspace.id);
+      const activeWebhooks = await webhookRepo.getActiveByWorkspaceId(
+        db,
+        testWorkspace.id,
+      );
 
       expect(activeWebhooks).toHaveLength(1);
       // getActiveByWorkspaceId returns only publicId, url, secret, events
@@ -167,7 +276,11 @@ describe("webhook repository integration tests", () => {
         events: ["card.created", "card.updated", "card.deleted"],
       });
 
-      expect(updated!.events).toEqual(["card.created", "card.updated", "card.deleted"]);
+      expect(updated!.events).toEqual([
+        "card.created",
+        "card.updated",
+        "card.deleted",
+      ]);
     });
 
     it("updates webhook active status", async () => {

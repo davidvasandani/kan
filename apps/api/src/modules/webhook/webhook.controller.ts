@@ -1,5 +1,5 @@
 import { Body, Delete, Get, Param, Patch, Post } from "@nestjs/common";
-import { ApiOperation, ApiParam } from "@nestjs/swagger";
+import { ApiExcludeEndpoint, ApiOperation, ApiParam } from "@nestjs/swagger";
 import { ZodResponse } from "nestjs-zod";
 
 import type { User } from "../../common/interfaces/user.interface.js";
@@ -38,7 +38,20 @@ export class WebhookController {
     };
   }
 
+  // New clients must fail closed on older servers, which silently strip
+  // unknown filter fields. Keep the original routes for existing clients.
   @Post()
+  @ApiExcludeEndpoint()
+  @ZodResponse({ status: 201, type: WebhookResponseDto })
+  createLegacy(
+    @CurrentUser() user: User,
+    @Param("workspacePublicId") workspacePublicId: string,
+    @Body() input: CreateWebhookDto,
+  ) {
+    return this.create(user, workspacePublicId, input);
+  }
+
+  @Post("subscriptions")
   @ApiOperation({ operationId: "createWebhook", summary: "Create a webhook" })
   @ZodResponse({ status: 201, type: WebhookResponseDto })
   async create(
@@ -70,6 +83,19 @@ export class WebhookController {
   }
 
   @Patch(":webhookPublicId")
+  @ApiExcludeEndpoint()
+  @ApiParam({ name: "webhookPublicId" })
+  @ZodResponse({ status: 200, type: WebhookResponseDto })
+  updateLegacy(
+    @CurrentUser() user: User,
+    @Param("workspacePublicId") workspacePublicId: string,
+    @Param("webhookPublicId") webhookPublicId: string,
+    @Body() input: UpdateWebhookDto,
+  ) {
+    return this.update(user, workspacePublicId, webhookPublicId, input);
+  }
+
+  @Patch(":webhookPublicId/subscription")
   @ApiOperation({ operationId: "updateWebhook", summary: "Update a webhook" })
   @ApiParam({ name: "webhookPublicId" })
   @ZodResponse({ status: 200, type: WebhookResponseDto })

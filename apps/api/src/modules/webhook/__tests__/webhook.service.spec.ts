@@ -17,6 +17,8 @@ const storedWebhook = {
   secret: "shh",
 };
 const row = {
+  boardPublicId: null,
+  labelPublicId: null,
   publicId: "webhook_12345",
   name: "Hook",
   url: "https://example.com/hook",
@@ -117,6 +119,75 @@ describe("WebhookService", () => {
 
     expect(result).not.toHaveProperty("secret");
     expect(result.createdAt).toBe("2026-01-01T00:00:00.000Z");
+  });
+
+  it("rejects an old edit before changing the receiver", async () => {
+    vi.spyOn(webhookRepo, "getByPublicId").mockResolvedValue({
+      ...row,
+      ...storedWebhook,
+      updatedAt: new Date(),
+    });
+    const update = vi.spyOn(webhookRepo, "update");
+    await expect(
+      service.update({
+        workspacePublicId: workspace.publicId,
+        webhookPublicId: row.publicId,
+        userId: "u",
+        url: "https://example.com/new",
+        expectedUpdatedAt: null,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("checks the effective board and label on a partial edit", async () => {
+    const boardPublicId = "board0000001";
+    const labelPublicId = "label0000001";
+    vi.spyOn(webhookRepo, "getByPublicId").mockResolvedValue({
+      ...row,
+      ...storedWebhook,
+      boardPublicId,
+    });
+    const lookup = vi
+      .spyOn(webhookRepo, "findFilterBoard")
+      .mockResolvedValue(undefined);
+    const update = vi.spyOn(webhookRepo, "update");
+    await expect(
+      service.update({
+        workspacePublicId: workspace.publicId,
+        webhookPublicId: row.publicId,
+        userId: "u",
+        labelPublicId,
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(lookup).toHaveBeenCalledWith(expect.anything(), workspace.id, {
+      boardPublicId,
+      labelPublicId,
+    });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("checks board access before creating a filtered subscription", async () => {
+    const board = {
+      id: 3,
+      workspaceId: workspace.id,
+      type: "regular" as const,
+    };
+    vi.spyOn(webhookRepo, "findFilterBoard").mockResolvedValue(board);
+    vi.spyOn(permissions, "assertBoardAccess").mockRejectedValue(
+      new Error("denied"),
+    );
+    const create = vi.spyOn(webhookRepo, "create");
+    await expect(
+      service.create({
+        ...row,
+        events: ["card.comment.created"],
+        boardPublicId: "board0000001",
+        workspacePublicId: workspace.publicId,
+        userId: "u",
+      }),
+    ).rejects.toThrow("denied");
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("sends a signed test payload to the stored URL", async () => {

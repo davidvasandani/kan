@@ -566,6 +566,64 @@ describe("webhook utilities", () => {
       },
     };
 
+    it("does not route an addition by a label missing from the active snapshot", async () => {
+      mockGetActiveByWorkspaceId.mockResolvedValueOnce([
+        {
+          url: "https://example.com/filtered",
+          events: ["card.label.added"],
+          labelPublicId: "urgent",
+        },
+      ]);
+      const payload = createCardWebhookPayload(
+        "card.label.added",
+        { publicId: "c", title: "Sample", listPublicId: "list" },
+        {
+          boardPublicId: "board",
+          label: { publicId: "urgent", name: "Urgent" },
+        },
+      );
+      await sendWebhooksForWorkspace(mockDb, 1, payload, []);
+      expect(mockRequest).not.toHaveBeenCalled();
+    });
+
+    it.each(["card.comment.created", "card.label.removed"] as const)(
+      "requires the event and both filters for %s",
+      async (event) => {
+        const matching = {
+          url: "https://example.com/matched",
+          events: [event],
+          boardPublicId: "board-789",
+          labelPublicId: "urgent",
+        };
+        mockGetActiveByWorkspaceId.mockResolvedValueOnce([
+          matching,
+          { ...matching, boardPublicId: "other" },
+          { ...matching, labelPublicId: "other" },
+          { ...matching, events: ["card.created"] },
+        ]);
+        const removed = event === "card.label.removed";
+        const payload = createCardWebhookPayload(
+          event,
+          { publicId: "c", title: "Sample", listPublicId: "list" },
+          {
+            boardPublicId: "board-789",
+            ...(removed
+              ? { label: { publicId: "urgent", name: "Urgent" } }
+              : { comment: { publicId: "comment", text: "Hi" } }),
+          },
+        );
+        respondWith({ status: 200 });
+        await sendWebhooksForWorkspace(
+          mockDb,
+          1,
+          payload,
+          removed ? [] : ["urgent"],
+        );
+        expect(mockRequest).toHaveBeenCalledTimes(1);
+        expect(sentBody()).toBe(JSON.stringify(payload));
+      },
+    );
+
     it("sends to all active webhooks subscribed to the event", async () => {
       mockGetActiveByWorkspaceId.mockResolvedValueOnce([
         {

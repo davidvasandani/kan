@@ -15,7 +15,22 @@ const WebhookUrlSchema = z.string().superRefine((url, ctx) => {
       ctx.addIssue({ code: "custom", message: issue.message });
 });
 
-export const WebhookResponseSchema = z.object({
+const WebhookFilters = z.object({
+  boardPublicId: z
+    .string()
+    .length(12)
+    .nullable()
+    .describe("Only send events on this board. Set null to clear."),
+  labelPublicId: z
+    .string()
+    .length(12)
+    .nullable()
+    .describe(
+      "Only send events for cards with this label, including removal. Set null to clear.",
+    ),
+});
+
+export const WebhookResponseSchema = WebhookFilters.extend({
   publicId: z.string(),
   name: z.string(),
   url: z.string(),
@@ -35,7 +50,7 @@ export class WebhookListResponseDto extends createZodDto(
   WebhookListResponseSchema,
 ) {}
 
-export const CreateWebhookSchema = z.object({
+export const CreateWebhookSchema = WebhookFilters.partial().extend({
   name: z.string().min(1).max(255).describe("A label for the webhook."),
   url: WebhookUrlSchema.describe(
     "HTTPS URL to send events to. Must be a public host.",
@@ -55,7 +70,12 @@ export const CreateWebhookSchema = z.object({
 
 export class CreateWebhookDto extends createZodDto(CreateWebhookSchema) {}
 
-export const UpdateWebhookSchema = z.object({
+export const UpdateWebhookSchema = WebhookFilters.partial().extend({
+  expectedUpdatedAt: z.iso
+    .datetime()
+    .nullable()
+    .optional()
+    .describe("Last seen updatedAt. Reject the edit if the webhook changed."),
   name: z
     .string()
     .min(1)
