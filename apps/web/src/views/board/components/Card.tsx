@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
+import { t } from "@lingui/core/macro";
 import { format, isBefore, isSameYear, startOfDay } from "date-fns";
 import { HiOutlinePaperClip } from "react-icons/hi";
 import {
   HiBars3BottomLeft,
   HiChatBubbleLeft,
   HiOutlineClock,
+  HiOutlineLockClosed,
 } from "react-icons/hi2";
 import { twMerge } from "tailwind-merge";
 
@@ -18,6 +20,7 @@ import { getAvatarUrl } from "~/utils/helpers";
 const Card = ({
   title,
   ticketNumber,
+  isBlocked,
   labels,
   members,
   summary,
@@ -29,6 +32,7 @@ const Card = ({
 }: {
   title: string;
   ticketNumber?: string | null;
+  isBlocked?: boolean;
   labels: { name: string; colourCode: string | null }[];
   members: {
     publicId: string;
@@ -96,6 +100,12 @@ const Card = ({
         </span>
       )}
       <span className="wrap-break-word">{title}</span>
+      {isBlocked && (
+        <span className="mt-1 inline-flex w-fit items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          <HiOutlineLockClosed aria-hidden="true" />
+          {t`Blocked`}
+        </span>
+      )}
       {labels.length ||
       members.length ||
       cardSummary.checklistItemCount > 0 ||

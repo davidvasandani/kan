@@ -52,7 +52,7 @@ const READS = {
     "create",
   ],
   list: ["get"],
-  card: ["byId", "getActivities", "getComment"],
+  card: ["byId", "getActivities", "getComment", "searchBlockers"],
   label: ["byPublicId"],
   checklist: ["get"],
   attachment: ["generateUploadUrl"],
@@ -387,7 +387,12 @@ it.each(serviceNames)("every %s method is listed here", (name) => {
   ).filter((method) => !PRIVATE.includes(method));
 
   expect(methods.sort()).toEqual(
-    [...READS[name], ...Object.keys(WRITES[name])].sort(),
+    [
+      ...READS[name],
+      ...Object.keys(WRITES[name]),
+      // Both cards are notified by the dependency test below.
+      ...(name === "card" ? ["changeBlocker"] : []),
+    ].sort(),
   );
 });
 
@@ -402,6 +407,32 @@ describe.each(serviceNames)("%s", (name) => {
     if (["checklist", "attachment"].includes(name))
       expect(events).toEqual([{ cardPublicId }]);
   });
+});
+
+it("notifies both cards when a blocker link changes", async () => {
+  const blocker = await card.create({
+    title: "Blocker",
+    description: "",
+    listPublicId,
+    labelPublicIds: [],
+    memberPublicIds: [],
+    position: "end",
+    ...actor(),
+  });
+
+  for (const add of [true, false]) {
+    events.length = 0;
+    await card.changeBlocker({
+      cardPublicId,
+      blockerPublicId: blocker.publicId,
+      userId,
+      add,
+    });
+    expect(events).toEqual([
+      { cardPublicId },
+      { cardPublicId: blocker.publicId },
+    ]);
+  }
 });
 
 it("publishes nothing when the change fails", async () => {

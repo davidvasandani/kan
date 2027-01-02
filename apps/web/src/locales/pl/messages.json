@@ -628,6 +628,18 @@
     ],
     "translation": "Dodaj element..."
   },
+  "UlQkn3": {
+    "message": "Add blocker",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        110
+      ]
+    ],
+    "translation": "Dodaj kartę blokującą"
+  },
   "0Jeh9Q": {
     "message": "Add board member",
     "placeholders": {},
@@ -857,6 +869,22 @@
     ],
     "translation": "dodano {0} etykiety: <0>{labelList}</0>"
   },
+  "SjO7s3": {
+    "message": "added <0>{relatedCardTicket}</0> as a blocker",
+    "placeholders": {
+      "relatedCardTicket": [
+        "relatedCardTicket"
+      ]
+    },
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/ActivityList.tsx",
+        126
+      ]
+    ],
+    "translation": "dodaje <0>{relatedCardTicket}</0> jako kartę blokującą"
+  },
   "o_Okt2": {
     "message": "Added 3 cards to Planned on the Roadmap board.",
     "placeholders": {},
@@ -868,6 +896,18 @@
       ]
     ],
     "translation": "Dodano 3 karty do listy Planowane na tablicy Roadmap."
+  },
+  "QwTiT4": {
+    "message": "added a blocker",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/ActivityList.tsx",
+        154
+      ]
+    ],
+    "translation": "dodaje kartę blokującą"
   },
   "h4VV67": {
     "message": "added a checklist",
@@ -1972,6 +2012,30 @@
     ],
     "translation": "Portal rozliczeniowy"
   },
+  "32TndD": {
+    "message": "Blocked",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/board/components/Card.tsx",
+        106
+      ]
+    ],
+    "translation": "Zablokowana"
+  },
+  "--lIxB": {
+    "message": "Blocked by",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        97
+      ]
+    ],
+    "translation": "Blokowana przez"
+  },
   "OLMhPm": {
     "message": "Blockquote",
     "placeholders": {},
@@ -1983,6 +2047,18 @@
       ]
     ],
     "translation": "Cytat blokowy"
+  },
+  "7s3WlU": {
+    "message": "Blocks",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        213
+      ]
+    ],
+    "translation": "Blokuje"
   },
   "4RoY9J": {
     "message": "Blog Post",
@@ -4984,6 +5060,10 @@
       [
         "src/views/boards/components/TemplateBoards.tsx",
         68
+      ],
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        128
       ]
     ],
     "translation": "Gotowe"
@@ -8874,6 +8954,10 @@
       [
         "src/views/board/archived/index.tsx",
         217
+      ],
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        177
       ]
     ],
     "translation": "Brak pasujących kart"
@@ -9933,6 +10017,10 @@
       [
         "src/views/public/board/index.tsx",
         94
+      ],
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        62
       ]
     ],
     "translation": "Spróbuj ponownie."
@@ -10252,6 +10340,22 @@
     ],
     "translation": "Usuń"
   },
+  "CChqjr": {
+    "message": "Remove blocker {0}",
+    "placeholders": {
+      "0": [
+        "ticket(link) ?? link.title"
+      ]
+    },
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        138
+      ]
+    ],
+    "translation": "Usuń kartę blokującą {0}"
+  },
   "WliI9l": {
     "message": "Remove due date",
     "placeholders": {},
@@ -10334,6 +10438,34 @@
       ]
     ],
     "translation": "usunięto {0} etykiety: <0>{labelList}</0>"
+  },
+  "I1Dfn3": {
+    "message": "removed <0>{relatedCardTicket}</0> as a blocker",
+    "placeholders": {
+      "relatedCardTicket": [
+        "relatedCardTicket"
+      ]
+    },
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/ActivityList.tsx",
+        133
+      ]
+    ],
+    "translation": "usuwa <0>{relatedCardTicket}</0> z kart blokujących"
+  },
+  "9xGLgk": {
+    "message": "removed a blocker",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/ActivityList.tsx",
+        155
+      ]
+    ],
+    "translation": "usuwa kartę blokującą"
   },
   "kQwvU8": {
     "message": "removed a label from the card",
@@ -10796,6 +10928,34 @@
       ]
     ],
     "translation": "Wyszukaj tablice i karty..."
+  },
+  "k_GSOP": {
+    "message": "Search by title or ticket ID",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        155
+      ],
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        156
+      ]
+    ],
+    "translation": "Szukaj według tytułu lub identyfikatora zgłoszenia"
+  },
+  "AC6wXu": {
+    "message": "Searching cards…",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        168
+      ]
+    ],
+    "translation": "Wyszukiwanie kart…"
   },
   "66Jmqh": {
     "message": "Seat limit reached",
@@ -12811,6 +12971,37 @@
     ],
     "translation": "Sortowanie zgłoszeń"
   },
+  "GkirjU": {
+    "message": "triggered an automatic move from <0>{0}</0> to <1>{1}</1> when the last blocker cleared",
+    "placeholders": {
+      "0": [
+        "truncate(fromList)"
+      ],
+      "1": [
+        "truncate(toList)"
+      ]
+    },
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/ActivityList.tsx",
+        140
+      ]
+    ],
+    "translation": "powoduje automatyczne przeniesienie z <0>{0}</0> do <1>{1}</1> po ustąpieniu ostatniej blokady"
+  },
+  "VNiCKj": {
+    "message": "triggered an automatic move when the last blocker cleared",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/ActivityList.tsx",
+        156
+      ]
+    ],
+    "translation": "powoduje automatyczne przeniesienie po ustąpieniu ostatniej blokady"
+  },
   "gCo_Xd": {
     "message": "Trusted by fast-moving teams around the world",
     "placeholders": {},
@@ -13257,6 +13448,18 @@
     ],
     "translation": "Nie można zresetować uprawnień"
   },
+  "lEFxAh": {
+    "message": "Unable to search for cards",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        174
+      ]
+    ],
+    "translation": "Nie udało się wyszukać kart"
+  },
   "A8jqN7": {
     "message": "Unable to send feedback",
     "placeholders": {},
@@ -13296,6 +13499,18 @@
       ]
     ],
     "translation": "Nie można przetestować webhooka"
+  },
+  "nAwvz3": {
+    "message": "Unable to update blockers",
+    "placeholders": {},
+    "comments": [],
+    "origin": [
+      [
+        "src/views/card/components/CardDependencies.tsx",
+        58
+      ]
+    ],
+    "translation": "Nie udało się zaktualizować kart blokujących"
   },
   "T7Mywq": {
     "message": "Unable to update board",

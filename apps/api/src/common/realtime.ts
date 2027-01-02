@@ -49,8 +49,16 @@ export class TabIdMiddleware implements NestMiddleware {
 
 // Call once the change is saved. Only IDs are sent: viewers refetch, which
 // checks their permissions.
-export function publishBoardChange(boardId: number, cardPublicId?: string) {
-  changes.next({ boardId, cardPublicId, tabId: tabIds.getStore() });
+export function publishBoardChange(
+  boardId: number,
+  cardPublicId?: string,
+  options?: { includeOrigin: boolean },
+) {
+  changes.next({
+    boardId,
+    cardPublicId,
+    tabId: options?.includeOrigin ? undefined : tabIds.getStore(),
+  });
 }
 
 // Closes the matching streams, or all of them.

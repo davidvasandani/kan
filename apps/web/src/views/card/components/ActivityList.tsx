@@ -68,6 +68,7 @@ const getActivityText = ({
   dateLocale,
   mergedLabels,
   attachmentName,
+  relatedCardTicket,
 }: {
   type: ActivityType;
   toTitle: string | null;
@@ -83,6 +84,7 @@ const getActivityText = ({
   dateLocale: DateFnsLocale;
   mergedLabels?: string[];
   attachmentName?: string | null;
+  relatedCardTicket?: string | null;
 }) => {
   const displayName = memberName ?? memberEmail ?? t`Member`;
   const TextHighlight = ({ children }: { children: React.ReactNode }) => (
@@ -119,11 +121,39 @@ const getActivityText = ({
     );
   }
 
+  if (type === "card.blocker.added" && relatedCardTicket) {
+    return (
+      <Trans>
+        added <TextHighlight>{relatedCardTicket}</TextHighlight> as a blocker
+      </Trans>
+    );
+  }
+  if (type === "card.blocker.removed" && relatedCardTicket) {
+    return (
+      <Trans>
+        removed <TextHighlight>{relatedCardTicket}</TextHighlight> as a blocker
+      </Trans>
+    );
+  }
+  if (type === "card.unblocked" && fromList && toList) {
+    return (
+      <Trans>
+        triggered an automatic move from{" "}
+        <TextHighlight>{truncate(fromList)}</TextHighlight> to{" "}
+        <TextHighlight>{truncate(toList)}</TextHighlight> when the last blocker
+        cleared
+      </Trans>
+    );
+  }
+
   const ACTIVITY_TYPE_MAP = {
     "card.created": t`created the card`,
     "card.updated.title": t`updated the title`,
     "card.updated.description": t`updated the description`,
     "card.updated.list": t`moved the card to another list`,
+    "card.blocker.added": t`added a blocker`,
+    "card.blocker.removed": t`removed a blocker`,
+    "card.unblocked": t`triggered an automatic move when the last blocker cleared`,
     "card.updated.label.added": t`added a label to the card`,
     "card.updated.label.removed": t`removed a label from the card`,
     "card.updated.member.added": t`added a member to the card`,
@@ -389,6 +419,7 @@ const ActivityItems = ({
     const activityText = getActivityText({
       type: activity.type,
       toTitle: activity.toTitle,
+      relatedCardTicket: activity.relatedCardTicket,
       fromList: activity.fromList?.name ?? null,
       toList: activity.toList?.name ?? null,
       memberName: activity.member?.user?.name ?? null,

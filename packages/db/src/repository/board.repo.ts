@@ -36,6 +36,7 @@ import {
 import { generateUID, normalizeDescription } from "@kan/shared/utils";
 
 import * as boardMemberRepo from "./boardMember.repo";
+import { blockedCardIds } from "./card-dependency.repo";
 import { activeCard } from "./card.repo";
 
 export const getCount = async (db: dbClient) => {
@@ -287,6 +288,7 @@ export const getByPublicId = async (
 
   const board = await db.query.boards.findFirst({
     columns: {
+      id: true,
       publicId: true,
       name: true,
       slug: true,
@@ -555,7 +557,15 @@ export const getByPublicId = async (
     }
   }
 
-  const indexes = await listIndexes(db, board.lists, filters);
+  const { id: boardId, ...boardFields } = board;
+  const [indexes, blocked] = await Promise.all([
+    listIndexes(db, board.lists, filters),
+    blockedCardIds(
+      db,
+      boardId,
+      board.lists.flatMap((list) => list.cards.map((card) => card.id)),
+    ),
+  ]);
 
   const cardMembers = new Map(
     board.lists
@@ -566,7 +576,7 @@ export const getByPublicId = async (
   );
 
   const formattedResult = {
-    ...board,
+    ...boardFields,
     members: [...cardMembers.values()],
     assignedMemberPublicIds: assignedMembers.map((member) => member.publicId),
     favorite: board.userFavorites.length > 0,
@@ -583,6 +593,7 @@ export const getByPublicId = async (
         } = card;
         return {
           ...cardWithoutId,
+          isBlocked: blocked.has(card.id),
           index: indexes.get(card.publicId) ?? index,
           ...(filters.cardView === "summary" && {
             summary: summaryByCardId.get(card.id),
@@ -625,6 +636,7 @@ export const getBySlug = async (
 
   const board = await db.query.boards.findFirst({
     columns: {
+      id: true,
       publicId: true,
       name: true,
       slug: true,
@@ -656,6 +668,7 @@ export const getBySlug = async (
         with: {
           cards: {
             columns: {
+              id: true,
               publicId: true,
               title: true,
               description: true,
@@ -739,15 +752,24 @@ export const getBySlug = async (
 
   if (!board) return null;
 
-  const indexes = await listIndexes(db, board.lists, filters);
+  const { id: boardId, ...boardFields } = board;
+  const [indexes, blocked] = await Promise.all([
+    listIndexes(db, board.lists, filters),
+    blockedCardIds(
+      db,
+      boardId,
+      board.lists.flatMap((list) => list.cards.map((card) => card.id)),
+    ),
+  ]);
 
   const formattedResult = {
-    ...board,
+    ...boardFields,
     lists: board.lists.map((list) => ({
       ...list,
       index: board.allLists.findIndex((l) => l.publicId === list.publicId),
-      cards: list.cards.map(({ labels: cardLabels, ...card }, index) => ({
+      cards: list.cards.map(({ id, labels: cardLabels, ...card }, index) => ({
         ...card,
+        isBlocked: blocked.has(id),
         index: indexes.get(card.publicId) ?? index,
         checklists: withIndex(card.checklists).map((checklist) => ({
           ...checklist,

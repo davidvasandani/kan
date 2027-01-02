@@ -682,8 +682,13 @@ export const getWithListAndMembersByPublicId = async (
   return formattedResult;
 };
 
-export const reorder = async (
+export const reorder = (
   db: dbClient,
+  args: Parameters<typeof reorderInTransaction>[1],
+) => db.transaction((tx) => reorderInTransaction(tx, args));
+
+export const reorderInTransaction = async (
+  tx: DbTransaction,
   args: {
     newListId: number | undefined;
     expectedListId?: number;
@@ -691,56 +696,55 @@ export const reorder = async (
     cardId: number;
   },
 ) => {
-  return db.transaction(async (tx) => {
-    const card = await tx.query.cards.findFirst({
-      columns: { id: true, listId: true },
-      where: and(eq(cards.id, args.cardId), activeCard),
-    });
-
-    if (!card) throw new Error(`Card not found for ID ${args.cardId}`);
-
-    const listId = args.newListId ?? card.listId;
-
-    if (args.newListId) {
-      const list = await tx.query.lists.findFirst({
-        columns: { id: true },
-        where: and(eq(lists.id, args.newListId), isNull(lists.deletedAt)),
-      });
-
-      if (!list) throw new Error(`List not found for ID ${args.newListId}`);
-    }
-
-    const [moved] = await tx
-      .update(cards)
-      .set({
-        listId,
-        position: generateKeyBetween(
-          ...(await neighbours(tx, listId, args.slot, card.id)),
-        ),
-      })
-      .where(
-        and(
-          eq(cards.id, card.id),
-          activeCard,
-          eq(cards.listId, args.expectedListId ?? card.listId),
-        ),
-      )
-      .returning({ id: cards.id });
-
-    if (!moved) return undefined;
-    const updatedCard = await tx.query.cards.findFirst({
-      columns: {
-        id: true,
-        publicId: true,
-        title: true,
-        description: true,
-        dueDate: true,
-      },
-      where: eq(cards.id, card.id),
-    });
-
-    return updatedCard;
+  const card = await tx.query.cards.findFirst({
+    columns: { id: true, listId: true },
+    where: and(eq(cards.id, args.cardId), activeCard),
   });
+
+  if (!card && args.expectedListId !== undefined) return undefined;
+  if (!card) throw new Error(`Card not found for ID ${args.cardId}`);
+
+  const listId = args.newListId ?? card.listId;
+
+  if (args.newListId) {
+    const list = await tx.query.lists.findFirst({
+      columns: { id: true },
+      where: and(eq(lists.id, args.newListId), isNull(lists.deletedAt)),
+    });
+
+    if (!list) throw new Error(`List not found for ID ${args.newListId}`);
+  }
+
+  const [moved] = await tx
+    .update(cards)
+    .set({
+      listId,
+      position: generateKeyBetween(
+        ...(await neighbours(tx, listId, args.slot, card.id)),
+      ),
+    })
+    .where(
+      and(
+        eq(cards.id, card.id),
+        activeCard,
+        eq(cards.listId, args.expectedListId ?? card.listId),
+      ),
+    )
+    .returning({ id: cards.id });
+
+  if (!moved) return undefined;
+  const updatedCard = await tx.query.cards.findFirst({
+    columns: {
+      id: true,
+      publicId: true,
+      title: true,
+      description: true,
+      dueDate: true,
+    },
+    where: eq(cards.id, card.id),
+  });
+
+  return updatedCard;
 };
 
 export const softDelete = async (

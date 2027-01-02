@@ -1302,6 +1302,178 @@
         ]
       }
     },
+    "/cards/{cardPublicId}/blocker-candidates": {
+      "get": {
+        "operationId": "searchCardBlockers",
+        "parameters": [
+          {
+            "name": "cardPublicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "query",
+            "required": true,
+            "in": "query",
+            "description": "Card title or exact ticket ID on this board.",
+            "schema": {
+              "minLength": 1,
+              "maxLength": 2000,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockerCandidatesDto_Output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Find cards to add as blockers",
+        "tags": [
+          "Cards"
+        ]
+      }
+    },
+    "/cards/{cardPublicId}/blockers/{blockerPublicId}": {
+      "put": {
+        "operationId": "addCardBlocker",
+        "parameters": [
+          {
+            "name": "cardPublicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "blockerPublicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponseDto_Output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Add a blocker to a card",
+        "tags": [
+          "Cards"
+        ]
+      },
+      "delete": {
+        "operationId": "removeCardBlocker",
+        "parameters": [
+          {
+            "name": "cardPublicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "blockerPublicId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponseDto_Output"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Remove a blocker from a card",
+        "tags": [
+          "Cards"
+        ]
+      }
+    },
     "/cards/{cardPublicId}/archive": {
       "post": {
         "operationId": "archiveCard",
@@ -6192,6 +6364,10 @@
                         "type": "number",
                         "nullable": true
                       },
+                      "isBlocked": {
+                        "type": "boolean",
+                        "description": "Whether any blocker is unfinished."
+                      },
                       "dueDate": {
                         "type": "string",
                         "format": "date-time",
@@ -6329,6 +6505,7 @@
                       "description",
                       "index",
                       "cardNumber",
+                      "isBlocked",
                       "dueDate",
                       "labelPublicIds",
                       "memberPublicIds",
@@ -6637,6 +6814,9 @@
                       "title": {
                         "type": "string"
                       },
+                      "isBlocked": {
+                        "type": "boolean"
+                      },
                       "description": {
                         "type": "string",
                         "nullable": true
@@ -6738,6 +6918,7 @@
                     "required": [
                       "publicId",
                       "title",
+                      "isBlocked",
                       "description",
                       "index",
                       "dueDate",
@@ -7063,6 +7244,68 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "nullable": true
           },
+          "blockedBy": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "publicId": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "cardNumber": {
+                  "type": "number",
+                  "nullable": true
+                },
+                "done": {
+                  "type": "boolean",
+                  "description": "Whether the card is in Done."
+                }
+              },
+              "required": [
+                "publicId",
+                "title",
+                "cardNumber",
+                "done"
+              ]
+            },
+            "description": "Cards this card waits for."
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "publicId": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "cardNumber": {
+                  "type": "number",
+                  "nullable": true
+                },
+                "done": {
+                  "type": "boolean",
+                  "description": "Whether the card is in Done."
+                }
+              },
+              "required": [
+                "publicId",
+                "title",
+                "cardNumber",
+                "done"
+              ]
+            },
+            "description": "Cards that wait for this card."
+          },
+          "isBlocked": {
+            "type": "boolean",
+            "description": "Whether any blocker is unfinished."
+          },
           "labels": {
             "type": "array",
             "items": {
@@ -7320,6 +7563,9 @@
           "dueDate",
           "createdBy",
           "archivedAt",
+          "blockedBy",
+          "blocks",
+          "isBlocked",
           "labels",
           "attachments",
           "checklists",
@@ -7367,6 +7613,45 @@
             "nullable": true
           }
         }
+      },
+      "BlockerCandidatesDto_Output": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "publicId": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "cardNumber": {
+              "type": "number",
+              "nullable": true
+            },
+            "done": {
+              "type": "boolean",
+              "description": "Whether the card is in Done."
+            }
+          },
+          "required": [
+            "publicId",
+            "title",
+            "cardNumber",
+            "done"
+          ]
+        }
+      },
+      "SuccessResponseDto_Output": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success"
+        ]
       },
       "DuplicateCardDto": {
         "type": "object",
@@ -7493,6 +7778,10 @@
                   "nullable": true
                 },
                 "fromTitle": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "relatedCardTicket": {
                   "type": "string",
                   "nullable": true
                 },
@@ -7713,6 +8002,7 @@
                 "fromIndex",
                 "toIndex",
                 "fromTitle",
+                "relatedCardTicket",
                 "toTitle",
                 "fromDescription",
                 "toDescription",

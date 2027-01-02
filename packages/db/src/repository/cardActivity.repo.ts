@@ -5,6 +5,7 @@ import type { ActivityType } from "@kan/db/schema";
 import { cardActivities, comments } from "@kan/db/schema";
 import { generateUID } from "@kan/shared/utils";
 
+import type { DbTransaction } from "./position";
 import { listIndex } from "./list.repo";
 import { afterCursor, toPage } from "./pagination";
 
@@ -70,7 +71,7 @@ export const create = async (
 };
 
 export const bulkCreate = async (
-  db: dbClient,
+  db: dbClient | DbTransaction,
   activityInputs: {
     type: ActivityType;
     cardId: number;
@@ -81,6 +82,7 @@ export const bulkCreate = async (
     labelId?: number;
     workspaceMemberId?: number;
     fromTitle?: string;
+    relatedCardTicket?: string | null;
     toTitle?: string;
     fromDescription?: string;
     toDescription?: string;
@@ -145,6 +147,7 @@ export const getPaginatedActivities = async (
       fromIndex: true,
       toIndex: true,
       fromTitle: true,
+      relatedCardTicket: true,
       toTitle: true,
       fromDescription: true,
       toDescription: true,

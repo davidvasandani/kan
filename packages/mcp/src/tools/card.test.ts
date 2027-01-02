@@ -113,3 +113,43 @@ describe("create_card", () => {
     );
   });
 });
+
+describe("card blocker tools", () => {
+  it("finds blockers and adds or removes a link through REST", async () => {
+    const { tools, request } = setup();
+    const cardPublicId = "card-123456";
+    const blockerPublicId = "card-654321";
+
+    await tools.get("search_card_blockers")?.({
+      cardPublicId,
+      query: "Measure & fit",
+    });
+    await tools.get("add_card_blocker")?.({ cardPublicId, blockerPublicId });
+    await tools.get("remove_card_blocker")?.({ cardPublicId, blockerPublicId });
+
+    expect(request.mock.calls).toEqual([
+      [
+        "GET",
+        "/cards/card-123456/blocker-candidates?query=Measure%20%26%20fit",
+      ],
+      ["PUT", "/cards/card-123456/blockers/card-654321"],
+      ["DELETE", "/cards/card-123456/blockers/card-654321"],
+    ]);
+  });
+
+  it("returns both directions from get_card", async () => {
+    const { tools, request } = setup();
+    const data = {
+      blockedBy: [{ publicId: "card-654321" }],
+      blocks: [],
+      isBlocked: true,
+    };
+    request.mockResolvedValueOnce(data);
+
+    await expect(
+      tools.get("get_card")?.({ cardPublicId: "card-123456" }),
+    ).resolves.toEqual({
+      content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+    });
+  });
+});
