@@ -10,6 +10,15 @@ The Kan app for iOS and Android, built with Expo. It talks to any Kan server (Ka
    - **iOS Simulator:** press `i`. Start with `EXPO_PUBLIC_KAN_SERVER=http://localhost:3000` to use your local Kan instead of kan.bn, or pick it under "Use a different server".
    - **A phone:** scan the QR code with Expo Go, and use `http://<your computer's LAN IP>:3000` as the server.
 
+## Color theme
+
+On **Boards**, tap the workspace name at the top, then **App Settings**.
+Choose **Dark**, **Light** or **System** under **Color Theme**. System follows
+your device’s appearance and is the default. Kan remembers the choice on
+this device across workspaces and accounts.
+
+<img src="docs/app-settings.png" width="310" alt="App Settings showing Dark selected under Color Theme" />
+
 ## Share to Kan on iOS
 
 Share a web link or selected text and choose **Kan** in the iOS share sheet.

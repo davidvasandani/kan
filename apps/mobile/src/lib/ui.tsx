@@ -3,9 +3,11 @@ import type { StyleProp, TextInputProps, TextStyle } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { format, isSameYear } from "date-fns";
 import { router } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Appearance,
   Platform,
   Pressable,
   StyleSheet,
@@ -15,6 +17,11 @@ import {
   View,
 } from "react-native";
 import Svg, { Circle } from "react-native-svg";
+
+import { createColorTheme } from "./color-theme";
+
+// Restore the native appearance before the first screen renders.
+export const colorTheme = createColorTheme(SecureStore, Appearance);
 
 // Pull-to-refresh state that spins only for a pull, not for the background
 // refetches that follow an edit.

@@ -7,7 +7,6 @@ import { PlusJakartaSans_700Bold_Italic } from "@expo-google-fonts/plus-jakarta-
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { useColorScheme } from "react-native";
 
 import {
@@ -38,7 +37,6 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <SessionProvider>
         <WorkspaceProvider>
-          <StatusBar style="auto" />
           <Routes />
         </WorkspaceProvider>
       </SessionProvider>
@@ -76,6 +74,7 @@ function Routes() {
       <Stack
         screenOptions={{
           headerShadowVisible: false,
+          statusBarStyle: scheme === "dark" ? "light" : "dark",
           headerBackButtonDisplayMode: "minimal",
           // The native header ignores theme fonts, and drops a custom family
           // if a weight is also set, so name the weight's family directly.
@@ -138,6 +137,14 @@ function Routes() {
             options={{
               presentation: "modal",
               title: "New workspace",
+              headerLeft: () => <CloseButton />,
+            }}
+          />
+          <Stack.Screen
+            name="app-settings"
+            options={{
+              presentation: "modal",
+              title: "App Settings",
               headerLeft: () => <CloseButton />,
             }}
           />
