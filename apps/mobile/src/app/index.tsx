@@ -51,7 +51,7 @@ export default function BoardsScreen() {
           headerTitle: () => (
             <Pressable
               accessibilityRole="button"
-              accessibilityHint="Switch workspace or sign out"
+              accessibilityHint="Switch workspace, open app settings, or sign out"
               onPress={() => router.push("/workspaces")}
               style={[styles.headerTitle, { width: titleWidth }]}
             >
